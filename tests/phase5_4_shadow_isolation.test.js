@@ -19,7 +19,8 @@ test("Phase 5.4 SQL migration enforces RLS and prevents untrusted observation po
 
 test("inspect-website logs shadow observations non-blockingly after verdict without raw HTML", () => {
   const fnSrc = fs.readFileSync(path.join(ROOT, "supabase/functions/inspect-website/index.ts"), "utf8");
-  const verdictIdx = fnSrc.indexOf("const verdict = mapScoreToVerdict(hybrid.finalScore);");
+  const verdictMatch = fnSrc.match(/(?:const|let) verdict = mapScoreToVerdict\(hybrid\.finalScore\);/);
+  const verdictIdx = verdictMatch ? fnSrc.indexOf(verdictMatch[0]) : -1;
   // persistShadowObservationSafe is called after verdict (the last call in the file is the main post-verdict one)
   const shadowIdx = fnSrc.lastIndexOf("await persistShadowObservationSafe(");
   assert.ok(verdictIdx > 0 && shadowIdx > verdictIdx, "Shadow logging must occur strictly after production verdict (uses upsert for idempotency)");
@@ -33,7 +34,7 @@ test("ShadowEvaluation.tsx and App.tsx integrate shadow metrics with explicit de
   const appSrc = fs.readFileSync(path.join(ROOT, "dashboard/src/App.tsx"), "utf8");
   assert.match(uiSrc, /Shadow Mode Model Evaluation/);
   assert.match(uiSrc, /production_active: false/);
-  assert.match(uiSrc, /FPR and FNR are not calculated from unreviewed predictions/);
+  assert.match(uiSrc, /Candidate predictions never affect blocking or user verdicts/);
   assert.match(uiSrc, /Observed prediction vs Reviewer-Confirmed Label/i);
   assert.match(appSrc, /ShadowEvaluation/);
   assert.match(appSrc, /"shadow-evaluation"/);

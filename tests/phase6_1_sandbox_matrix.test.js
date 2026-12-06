@@ -26,7 +26,7 @@ const PAYU_SANDBOX = {
 
 test("Phase 6.1 E1-E4: PayU Test validateVPA contract (valid, invalid, name mismatch, missing consent)", async () => {
   const payuValid = new pv.PayUVerificationProvider(PAYU_SANDBOX, async (url) => {
-    assert.equal(String(url), "https://test.payu.in/merchant/postservice?form=2");
+    assert.equal(String(url), "https://info.payu.in/merchant/postservice?form=2");
     return {
       ok: true,
       status: 200,
@@ -34,7 +34,7 @@ test("Phase 6.1 E1-E4: PayU Test validateVPA contract (valid, invalid, name mism
     };
   });
   const r1 = await payuValid.verifyBeneficiary({ upi_id: "test@upi", expected_name: "John Doe", consent_obtained: true });
-  assert.equal(r1.environment, "sandbox");
+  assert.equal(r1.environment, "production");
   assert.equal(r1.beneficiary_verification_status, "VERIFIED");
   assert.equal(r1.verified_beneficiary_name, "JOHN DOE");
   assert.equal(r1.name_match_result, "EXACT_MATCH");
@@ -80,7 +80,7 @@ test("Phase 6.1 E5-E14: PayU Test verify_payment, settlement, timeout, webhook, 
   });
 
   const rPendSetl = await payu.verifyTransaction({ provider_order_id: "txn_pend_setl" });
-  assert.equal(rPendSetl.environment, "sandbox");
+  assert.equal(rPendSetl.environment, "production");
   assert.equal(rPendSetl.transaction_status, "SUCCESS");
   assert.equal(rPendSetl.settlement_status, "PENDING");
 

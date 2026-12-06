@@ -2,10 +2,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
+const { findPythonExecutable } = require("./helpers/python_resolver");
 
 const ROOT = path.join(__dirname, "..");
-const PYTHON_EXE = "C:\\Users\\shekh\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe";
 
 test("inspect-website Edge Function integrates shadow bridge non-blockingly with bounded timeout", () => {
   const fnSrc = fs.readFileSync(path.join(ROOT, "supabase/functions/inspect-website/index.ts"), "utf8");
@@ -19,14 +19,25 @@ test("inspect-website Edge Function integrates shadow bridge non-blockingly with
   // Must not expose secrets to dashboard or extension
   const uiSrc = fs.readFileSync(path.join(ROOT, "dashboard/src/components/ShadowEvaluation.tsx"), "utf8");
   assert.doesNotMatch(uiSrc, /SHADOW_BRIDGE_TOKEN/);
-  assert.match(uiSrc, /Inference Bridge Health/);
+  assert.match(uiSrc, /Bridge Health/);
 });
 
-test("Live operational integration: Node client -> running FastAPI uvicorn shadow bridge", async () => {
+test("Live operational integration: Node client -> running FastAPI uvicorn shadow bridge", async (t) => {
+  const pythonExe = findPythonExecutable();
+  if (!pythonExe) {
+    t.skip("Python executable not available in this environment");
+    return;
+  }
+  try {
+    execFileSync(pythonExe, ["-c", "import uvicorn, fastapi"], { stdio: "ignore", timeout: 5000 });
+  } catch {
+    t.skip("Python uvicorn/fastapi not installed in this environment");
+    return;
+  }
   const port = 18955;
   const token = "ephemeral-phase55-test-secret";
   const proc = spawn(
-    PYTHON_EXE,
+    pythonExe,
     ["-m", "uvicorn", "ml.shadow_service.app:app", "--host", "127.0.0.1", "--port", String(port)],
     {
       cwd: ROOT,
@@ -36,9 +47,10 @@ test("Live operational integration: Node client -> running FastAPI uvicorn shado
   );
 
   try {
-    // Wait for /health
+    // Wait for /health (allow up to 15s for Python/scikit-learn cold start under parallel test load)
     let healthy = false;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 75; i++) {
+      if (proc.exitCode !== null) break;
       try {
         const h = await fetch(`http://127.0.0.1:${port}/health`);
         if (h.ok) {

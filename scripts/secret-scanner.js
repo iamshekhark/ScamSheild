@@ -6,8 +6,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const FORBIDDEN_FILE_PATTERNS = [
-  /^\.env(?!\.example$)/,
-  /\.env\.(?!example$).+$/,
+  /^\.env(?!(\.[^.]+)?\.example$)/,
+  /\.env\.(?!([^.]+\.)?example$).+$/,
   /\.token_cache/,
   /\.key$/,
   /\.pem$/,

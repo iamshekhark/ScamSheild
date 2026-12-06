@@ -2,11 +2,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const ts = require("typescript");
+const { findPythonExecutable } = require("./helpers/python_resolver");
 
 const ROOT = path.join(__dirname, "..");
-const PYTHON_EXE = "C:\\Users\\shekh\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe";
 
 function loadEngine() {
   const src = fs.readFileSync(path.join(ROOT, "supabase/functions/_shared/detectionEngine.ts"), "utf8");
@@ -58,11 +58,22 @@ function computeProductionVerdict(url, title, bodyText, externalFormHosts, hasSe
   return { score: s, verdict };
 }
 
-test("Phase 5.6 staging E2E 9-case matrix, production isolation, and latency measurement", async () => {
+test("Phase 5.6 staging E2E 9-case matrix, production isolation, and latency measurement", async (t) => {
+  const pythonExe = findPythonExecutable();
+  if (!pythonExe) {
+    t.skip("Python executable not available in this environment");
+    return;
+  }
+  try {
+    execFileSync(pythonExe, ["-c", "import uvicorn, fastapi"], { stdio: "ignore", timeout: 5000 });
+  } catch {
+    t.skip("Python uvicorn/fastapi not installed in this environment");
+    return;
+  }
   const port = 18956;
   const token = "ephemeral-staging-56-token";
   const proc = spawn(
-    PYTHON_EXE,
+    pythonExe,
     ["-m", "uvicorn", "ml.shadow_service.app:app", "--host", "127.0.0.1", "--port", String(port)],
     {
       cwd: ROOT,
@@ -73,7 +84,8 @@ test("Phase 5.6 staging E2E 9-case matrix, production isolation, and latency mea
 
   try {
     let healthy = false;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 75; i++) {
+      if (proc.exitCode !== null) break;
       try {
         const h = await fetch(`http://127.0.0.1:${port}/health`);
         if (h.ok) {

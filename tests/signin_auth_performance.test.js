@@ -335,5 +335,10 @@ test("Perf-04: Dashboard App.tsx uses React.lazy code splitting and parallel Pro
   assert.ok(src.includes("<Suspense"), "App.tsx must wrap lazy tabs in Suspense");
   assert.ok(src.includes("Promise.all(["), "App.tsx must load scan_history and user_preferences in parallel");
   assert.ok(src.includes("withTimeout("), "App.tsx must guard auth & data queries with timeouts");
-  assert.ok(src.includes("authSubmittingRef.current"), "App.tsx must guard against duplicate sign-in submissions");
+  const authModalPath = path.join(__dirname, "..", "dashboard", "src", "components", "AuthModal.tsx");
+  const authModalSrc = fs.readFileSync(authModalPath, "utf8");
+  assert.ok(
+    src.includes("authSubmittingRef.current") || authModalSrc.includes("submittingRef.current"),
+    "App.tsx or AuthModal.tsx must guard against duplicate sign-in submissions"
+  );
 });

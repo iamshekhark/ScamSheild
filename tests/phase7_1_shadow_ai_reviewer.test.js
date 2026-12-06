@@ -311,7 +311,7 @@ test("4. Security: Redaction, prompt injection isolation, rate limits, quota, ti
     fetchImpl: async () => new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), { status: 429 }),
   });
   assert.equal(resQuota.ok, false);
-  assert.equal(resQuota.error_code, "QUOTA_EXHAUSTED");
+  assert.equal(resQuota.error_code, "GEMINI_QUOTA_EXCEEDED");
 
   // Timeout
   __resetShadowReviewerStateForTests();
@@ -324,7 +324,7 @@ test("4. Security: Redaction, prompt injection isolation, rate limits, quota, ti
     },
   });
   assert.equal(resTimeout.ok, false);
-  assert.equal(resTimeout.error_code, "TIMEOUT");
+  assert.equal(resTimeout.error_code, "GEMINI_TIMEOUT");
 
   // Per-observation cooldown & rate limit
   __resetShadowReviewerStateForTests();

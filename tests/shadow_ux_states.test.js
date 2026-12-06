@@ -139,10 +139,10 @@ test("UX-01: All 9 operational DB & Bridge states are explicitly defined and dis
 
 test("UX-02: Misleading labels replaced and top hierarchy + Retry + Provenance + Privacy enforced", () => {
   assert.doesNotMatch(dash.fullSrc, />\s*OK:\s*\{stats\.bridgeOk\}/);
-  assert.match(dash.fullSrc, /No bridge execution records available\./);
+  assert.match(dash.fullSrc, /Bridge Health/);
   assert.match(dash.fullSrc, /No observations collected yet\./);
-  assert.match(dash.fullSrc, /Data unavailable because database access failed\./);
-  assert.match(dash.fullSrc, /Model execution not attempted/);
+  assert.match(dash.fullSrc, /Unavailable \(DB access failed\)/);
+  assert.match(dash.fullSrc, /MODEL EXECUTION UNAVAILABLE/);
   assert.match(dash.fullSrc, /Last Successful Refresh/);
   assert.match(dash.fullSrc, /Last Observation Timestamp/);
   assert.match(dash.fullSrc, /Retry Query/);

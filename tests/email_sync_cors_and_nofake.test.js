@@ -50,7 +50,7 @@ test("LocalMockClient rejects mock sync-email-account and filters email_scan_res
 
 test("EmailProtection syncs cachedScans prop, filters manual_msg_ samples, and exposes retry on sync loadError", () => {
   const epSrc = fs.readFileSync(path.join(ROOT, "dashboard/src/components/EmailProtection.tsx"), "utf8");
-  assert.match(epSrc, /if \(cachedScans\)\s*\{\s*setScans\(cachedScans\);/);
+  assert.match(epSrc, /if \(cachedScans\)\s*\{\s*(?:scansRef\.current\s*=\s*cachedScans;\s*)?setScans\(cachedScans\);/);
   assert.match(epSrc, /Synchronization failed/);
   assert.match(epSrc, /emails synchronized yet\./);
   assert.match(epSrc, /!String\(s\.provider_message_id \|\| ""\)\.startsWith\("manual_msg_"\)/);

@@ -122,7 +122,8 @@ const EXCLUDE_DIRS = new Set([
   ".pytest_cache",
   ".temp",
   ".cache",
-  "coverage"
+  "coverage",
+  "backups"
 ]);
 
 const EXCLUDE_FILES = new Set([

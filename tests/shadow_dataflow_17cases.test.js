@@ -162,7 +162,8 @@ test("Cases 11-14: Metrics exclude unreviewed/missing values and compute FP/FN o
 test("Cases 15-17: Bridge timeout, invalid response, and production verdict unchanged after shadow failure", () => {
   assert.match(edge.fullSrc, /bridgeStatus = isTimeout \? "timeout" : "unavailable"/);
   assert.match(edge.fullSrc, /bridgeStatus = "invalid_response"/);
-  const verdictIdx = edge.fullSrc.indexOf("const verdict = mapScoreToVerdict(hybrid.finalScore);");
+  const verdictMatch = edge.fullSrc.match(/(?:const|let) verdict = mapScoreToVerdict\(hybrid\.finalScore\);/);
+  const verdictIdx = verdictMatch ? edge.fullSrc.indexOf(verdictMatch[0]) : -1;
   // Use lastIndexOf to find the main post-verdict persist call (there is an earlier call for UNABLE_TO_INSPECT path)
   const persistIdx = edge.fullSrc.lastIndexOf("await persistShadowObservationSafe(");
   assert.ok(verdictIdx > 0 && persistIdx > verdictIdx);

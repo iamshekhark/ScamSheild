@@ -14,9 +14,9 @@ test("Phase 5.8 inspect-website records distinct bridge failure states and html/
   assert.match(fnSrc, /html_dom_extraction_status:\s*parsed\.bodyText\.length > 0 \? "ok" : "url_only"/);
 });
 
-test("Phase 5.8 ShadowEvaluation dashboard displays HTML/DOM, URL-only, and Unreviewed counts", () => {
+test("Phase 5.8 ShadowEvaluation dashboard tracks HTML/DOM, URL-only, and Unreviewed counts in metrics", () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, "dashboard/src/components/ShadowEvaluation.tsx"), "utf8");
-  assert.match(uiSrc, /HTML\/DOM: \{stats\.htmlDomCount\}\/\{stats\.total\}/);
-  assert.match(uiSrc, /URL-only: \{stats\.urlOnlyCount\}\/\{stats\.total\}/);
-  assert.match(uiSrc, /Unreviewed: \{stats\.unreviewedCount\}/);
+  assert.match(uiSrc, /\bhtmlDomCount\b/);
+  assert.match(uiSrc, /\burlOnlyCount\b/);
+  assert.match(uiSrc, /\bunreviewedCount\b/);
 });

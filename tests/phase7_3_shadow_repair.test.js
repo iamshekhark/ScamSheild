@@ -163,7 +163,7 @@ test("7.3-3 Safety-blocked, empty response, malformed JSON, schema failure, and 
         status: 200,
       }),
   });
-  assert.equal(emptyRes.error_code, "GEMINI_EMPTY_RESPONSE");
+  assert.equal(emptyRes.error_code, "GEMINI_INVALID_RESPONSE");
 
   // Malformed JSON
   __resetShadowReviewerStateForTests();
@@ -174,7 +174,7 @@ test("7.3-3 Safety-blocked, empty response, malformed JSON, schema failure, and 
         status: 200,
       }),
   });
-  assert.equal(jsonRes.error_code, "GEMINI_INVALID_JSON");
+  assert.equal(jsonRes.error_code, "GEMINI_INVALID_RESPONSE");
 
   // Schema failure
   __resetShadowReviewerStateForTests();
@@ -190,7 +190,7 @@ test("7.3-3 Safety-blocked, empty response, malformed JSON, schema failure, and 
         { status: 200 },
       ),
   });
-  assert.equal(schemaRes.error_code, "GEMINI_SCHEMA_VALIDATION_FAILED");
+  assert.equal(schemaRes.error_code, "GEMINI_INVALID_RESPONSE");
 
   // Duplicate concurrent requests share 1 Stage A + 1 Stage B call
   __resetShadowReviewerStateForTests();

@@ -279,7 +279,7 @@ test("5.10-10: Independent reviewer labels are stored separately with provenance
   assert.match(dash.fullSrc, /reviewProvenance/);
   assert.match(dash.fullSrc, /secondReviewerConfirmed/);
   assert.match(dash.fullSrc, /Reviewer Identity/);
-  assert.match(dash.fullSrc, /Executed Models/);
-  assert.match(dash.fullSrc, /Failure Reasons/);
-  assert.match(dash.fullSrc, /Last Bridge OK/);
+  assert.match(dash.fullSrc, /Bridge Health/);
+  assert.match(dash.fullSrc, /bridgeFailureReasons/);
+  assert.match(dash.fullSrc, /Last Successful Refresh/);
 });

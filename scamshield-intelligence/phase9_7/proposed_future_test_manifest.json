@@ -1,0 +1,30 @@
+{
+  "phase": "9.7",
+  "generated_at": "2026-12-04T10:42:51Z",
+  "phase9_6_locked_test_untouched": true,
+  "proposed_future_test": {
+    "path": "scamshield-intelligence/phase9_7/proposed_future_test.csv",
+    "sha256": "b8c9f49b97a617cee2081d1b842c32c4e57cd4ec83a3963ff8a4dba0e886002c",
+    "total_rows": 0,
+    "real_world_legit_added": 0,
+    "real_world_mal_added": 0,
+    "real_world_paas_added": 0,
+    "synthetic_or_curated_fixture_rows": 0,
+    "label_counts": {}
+  },
+  "exclusions": {
+    "path": "scamshield-intelligence/phase9_7/exclusion_log.csv",
+    "sha256": "f213d3e0ea00e574fbb5a27a906191a2d0cc9812ccd710fde82c97d72a0ada6c",
+    "total_excluded": 0,
+    "reason_counts": {}
+  },
+  "statistical_gap": {
+    "required_real_legit_domains_for_0_10_pct_fpr": 3838,
+    "current_uncontaminated_real_legit_domains": 20,
+    "remaining_legit_domain_gap": 3818,
+    "required_real_legit_paas": 100,
+    "current_real_legit_paas_uncontaminated": 0,
+    "required_real_mal_paas": 100,
+    "current_real_mal_paas_uncontaminated": 0
+  }
+}

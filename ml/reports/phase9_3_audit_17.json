@@ -1,0 +1,182 @@
+{
+  "malicious_paas_counts": {
+    "000webhostapp.com": 17,
+    "github.io": 37,
+    "pages.dev": 172,
+    "vercel.app": 21,
+    "workers.dev": 2,
+    "web.app": 1,
+    "firebaseapp.com": 1,
+    "blogspot.com": 5,
+    "framer.website": 1,
+    "netlify.app": 1
+  },
+  "quarantined_unverified_paas_counts": {
+    "workers.dev": 1,
+    "blogspot.com": 1,
+    "github.io": 1,
+    "pages.dev": 1,
+    "wixsite.com": 1,
+    "herokuapp.com": 1,
+    "vercel.app": 1,
+    "netlify.app": 1,
+    "web.app": 1,
+    "gitlab.io": 1,
+    "firebaseapp.com": 1
+  },
+  "fixtures_17": [
+    {
+      "url": "https://signincorrect.framer.website/",
+      "hosting_platform": "framer.website",
+      "expected_label": "CONFIRMED_MALICIOUS",
+      "v2_prob": 1.0,
+      "v3_prob": 0.2651,
+      "v31_prob": 0.3661,
+      "notes": "OpenPhish FN fixture: credential lure subdomain on Framer"
+    },
+    {
+      "url": "https://www.slp.gdmaoka.com/",
+      "hosting_platform": "custom_com",
+      "expected_label": "CONFIRMED_MALICIOUS",
+      "v2_prob": 1.0,
+      "v3_prob": 0.2735,
+      "v31_prob": 0.3125,
+      "notes": "OpenPhish FN fixture: compromised or attacker-registered .com subdomain"
+    },
+    {
+      "url": "https://www.wlu.gdmaoka.com/",
+      "hosting_platform": "custom_com",
+      "expected_label": "CONFIRMED_MALICIOUS",
+      "v2_prob": 1.0,
+      "v3_prob": 0.2577,
+      "v31_prob": 0.2975,
+      "notes": "OpenPhish FN fixture: second malicious subdomain on gdmaoka.com"
+    },
+    {
+      "url": "https://caixa.seuapoioempresarial.com/",
+      "hosting_platform": "custom_com",
+      "expected_label": "CONFIRMED_MALICIOUS",
+      "v2_prob": 1.0,
+      "v3_prob": 0.178,
+      "v31_prob": 0.0108,
+      "notes": "OpenPhish FN fixture: Caixa bank brand impersonation in subdomain"
+    },
+    {
+      "url": "https://ra-krxu.vercel.app/",
+      "hosting_platform": "vercel.app",
+      "expected_label": "CONFIRMED_MALICIOUS",
+      "v2_prob": 1.0,
+      "v3_prob": 0.2804,
+      "v31_prob": 0.9968,
+      "notes": "OpenPhish FN fixture: short random hyphenated subdomain on Vercel"
+    },
+    {
+      "url": "https://paypal-verify-session.vercel.app/login",
+      "hosting_platform": "vercel.app",
+      "expected_label": "CONFIRMED_MALICIOUS",
+      "v2_prob": 1.0,
+      "v3_prob": 0.9865,
+      "v31_prob": 0.9845,
+      "notes": "Brand impersonation fake login on Vercel"
+    },
+    {
+      "url": "https://microsoft-signin-alert.netlify.app/",
+      "hosting_platform": "netlify.app",
+      "expected_label": "CONFIRMED_MALICIOUS",
+      "v2_prob": 1.0,
+      "v3_prob": 0.986,
+      "v31_prob": 0.924,
+      "notes": "Credential harvesting on Netlify"
+    },
+    {
+      "url": "https://sbi-kyc-update.github.io/verify",
+      "hosting_platform": "github.io",
+      "expected_label": "CONFIRMED_MALICIOUS",
+      "v2_prob": 1.0,
+      "v3_prob": 0.9985,
+      "v31_prob": 0.9994,
+      "notes": "Fake KYC page on GitHub Pages"
+    },
+    {
+      "url": "https://auth-redirect.pages.dev/?next=https://evil-collect.xyz/steal",
+      "hosting_platform": "pages.dev",
+      "expected_label": "CONFIRMED_MALICIOUS",
+      "v2_prob": 1.0,
+      "v3_prob": 0.446,
+      "v31_prob": 0.3991,
+      "notes": "Malicious external redirect on Cloudflare Pages"
+    },
+    {
+      "url": "https://studio-portfolio.framer.website/",
+      "hosting_platform": "framer.website",
+      "expected_label": "CONFIRMED_LEGITIMATE",
+      "v2_prob": 1.0,
+      "v3_prob": 0.4293,
+      "v31_prob": 0.4381,
+      "notes": "Normal Framer design portfolio website"
+    },
+    {
+      "url": "https://acme-design-system.framer.website/docs",
+      "hosting_platform": "framer.website",
+      "expected_label": "CONFIRMED_LEGITIMATE",
+      "v2_prob": 1.0,
+      "v3_prob": 0.768,
+      "v31_prob": 0.7847,
+      "notes": "Normal Framer product documentation site"
+    },
+    {
+      "url": "https://nextjs-starter-docs.vercel.app/",
+      "hosting_platform": "vercel.app",
+      "expected_label": "CONFIRMED_LEGITIMATE",
+      "v2_prob": 1.0,
+      "v3_prob": 0.7269,
+      "v31_prob": 0.6549,
+      "notes": "Normal Vercel developer documentation deployment"
+    },
+    {
+      "url": "https://open-telemetry-demo.vercel.app/dashboard",
+      "hosting_platform": "vercel.app",
+      "expected_label": "CONFIRMED_LEGITIMATE",
+      "v2_prob": 1.0,
+      "v3_prob": 0.8314,
+      "v31_prob": 0.7749,
+      "notes": "Normal Vercel web application"
+    },
+    {
+      "url": "https://pytorch.github.io/tutorials/",
+      "hosting_platform": "github.io",
+      "expected_label": "CONFIRMED_LEGITIMATE",
+      "v2_prob": 0.0,
+      "v3_prob": 0.4837,
+      "v31_prob": 0.6206,
+      "notes": "Normal GitHub Pages open-source documentation"
+    },
+    {
+      "url": "https://rust-lang.github.io/book/",
+      "hosting_platform": "github.io",
+      "expected_label": "CONFIRMED_LEGITIMATE",
+      "v2_prob": 1.0,
+      "v3_prob": 0.739,
+      "v31_prob": 0.9998,
+      "notes": "Normal GitHub Pages Rust Book"
+    },
+    {
+      "url": "https://docs-preview.netlify.app/guide",
+      "hosting_platform": "netlify.app",
+      "expected_label": "CONFIRMED_LEGITIMATE",
+      "v2_prob": 1.0,
+      "v3_prob": 0.4129,
+      "v31_prob": 0.4057,
+      "notes": "Normal Netlify documentation site"
+    },
+    {
+      "url": "https://blog.custom-engineering.org/",
+      "hosting_platform": "custom_shared",
+      "expected_label": "CONFIRMED_LEGITIMATE",
+      "v2_prob": 1.0,
+      "v3_prob": 0.2669,
+      "v31_prob": 0.2834,
+      "notes": "Legitimate custom domain on shared hosting"
+    }
+  ]
+}

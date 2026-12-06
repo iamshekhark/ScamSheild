@@ -83,7 +83,7 @@ serve(async (req) => {
 
     // Send email
     const template = EmailTemplates.verificationCode(code, purpose, 5);
-    await sendTransactionalEmail({
+    const sendResult = await sendTransactionalEmail({
       userId: userId || "guest_verify",
       to: cleanEmail,
       subject: template.subject,
@@ -91,6 +91,24 @@ serve(async (req) => {
       notificationType: "verification_code_resend",
       deduplicationKey: `resend_${cleanEmail}_${now.getTime()}`
     });
+
+    if (!sendResult.success) {
+      console.warn(`[resend-email-verification] Mail dispatch failed: ${sendResult.error || "unreachable mail service"}`);
+      await supabase
+        .from("email_verification_challenges")
+        .update({ consumed_at: now.toISOString() })
+        .eq("email_address", cleanEmail)
+        .eq("purpose", purpose);
+
+      return new Response(JSON.stringify({
+        success: false,
+        error: "Failed to dispatch verification email. Please try again shortly.",
+        retryAfterSeconds: 60
+      }), {
+        status: 502,
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
+      });
+    }
 
     return new Response(JSON.stringify({
       success: true,

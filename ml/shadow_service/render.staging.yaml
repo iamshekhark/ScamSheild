@@ -1,0 +1,18 @@
+# Isolated Staging Blueprint for ScamShield Shadow Inference Bridge
+# Separate from production render.yaml; requires dedicated staging Supabase project.
+services:
+  - type: web
+    name: scamshield-shadow-bridge-staging
+    env: docker
+    dockerfilePath: ml/shadow_service/Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: SHADOW_ENVIRONMENT
+        value: staging
+      - key: SHADOW_RATE_LIMIT_PER_MIN
+        value: 120
+      - key: SHADOW_BRIDGE_TOKENS
+        sync: false # Set rotated staging-only bearer tokens in staging secret manager

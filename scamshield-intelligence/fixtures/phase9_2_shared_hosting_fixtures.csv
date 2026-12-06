@@ -1,0 +1,18 @@
+url,category,expected_label,hosting_platform,has_dom_login_form,external_form_action,suspicious_redirect,notes
+https://signincorrect.framer.website/,malicious_paas,CONFIRMED_MALICIOUS,framer.website,true,true,false,OpenPhish FN fixture: credential lure subdomain on Framer
+https://www.slp.gdmaoka.com/,malicious_compromised_domain,CONFIRMED_MALICIOUS,custom_com,true,true,false,OpenPhish FN fixture: compromised or attacker-registered .com subdomain
+https://www.wlu.gdmaoka.com/,malicious_compromised_domain,CONFIRMED_MALICIOUS,custom_com,true,true,false,OpenPhish FN fixture: second malicious subdomain on gdmaoka.com
+https://caixa.seuapoioempresarial.com/,malicious_brand_subdomain,CONFIRMED_MALICIOUS,custom_com,true,true,false,OpenPhish FN fixture: Caixa bank brand impersonation in subdomain
+https://ra-krxu.vercel.app/,malicious_paas,CONFIRMED_MALICIOUS,vercel.app,true,false,true,OpenPhish FN fixture: short random hyphenated subdomain on Vercel
+https://paypal-verify-session.vercel.app/login,malicious_brand_paas,CONFIRMED_MALICIOUS,vercel.app,true,true,false,Brand impersonation fake login on Vercel
+https://microsoft-signin-alert.netlify.app/,malicious_brand_paas,CONFIRMED_MALICIOUS,netlify.app,true,true,false,Credential harvesting on Netlify
+https://sbi-kyc-update.github.io/verify,malicious_brand_paas,CONFIRMED_MALICIOUS,github.io,true,true,false,Fake KYC page on GitHub Pages
+https://auth-redirect.pages.dev/?next=https://evil-collect.xyz/steal,malicious_redirect_paas,CONFIRMED_MALICIOUS,pages.dev,false,false,true,Malicious external redirect on Cloudflare Pages
+https://studio-portfolio.framer.website/,legitimate_paas,CONFIRMED_LEGITIMATE,framer.website,false,false,false,Normal Framer design portfolio website
+https://acme-design-system.framer.website/docs,legitimate_paas,CONFIRMED_LEGITIMATE,framer.website,false,false,false,Normal Framer product documentation site
+https://nextjs-starter-docs.vercel.app/,legitimate_paas,CONFIRMED_LEGITIMATE,vercel.app,false,false,false,Normal Vercel developer documentation deployment
+https://open-telemetry-demo.vercel.app/dashboard,legitimate_paas,CONFIRMED_LEGITIMATE,vercel.app,false,false,false,Normal Vercel web application
+https://pytorch.github.io/tutorials/,legitimate_paas,CONFIRMED_LEGITIMATE,github.io,false,false,false,Normal GitHub Pages open-source documentation
+https://rust-lang.github.io/book/,legitimate_paas,CONFIRMED_LEGITIMATE,github.io,false,false,false,Normal GitHub Pages Rust Book
+https://docs-preview.netlify.app/guide,legitimate_paas,CONFIRMED_LEGITIMATE,netlify.app,false,false,false,Normal Netlify documentation site
+https://blog.custom-engineering.org/,legitimate_shared_custom,CONFIRMED_LEGITIMATE,custom_shared,false,false,false,Legitimate custom domain on shared hosting

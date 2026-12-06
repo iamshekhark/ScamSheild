@@ -20,10 +20,93 @@ function getAuth() {
 }
 
 const ScamApi = {
-  functionsBaseUrl: "https://your-supabase-project.supabase.co/functions/v1",
+  functionsBaseUrl: "https://twrdubnndhgbqlaeeabl.supabase.co/functions/v1",
 
   init(functionsUrl) {
     if (functionsUrl) this.functionsBaseUrl = functionsUrl.replace(/\/$/, "");
+  },
+
+  async fetchWithRetry(url, fetchOptions = {}, maxAttempts = 3, timeoutMs = 8000) {
+    let lastError = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { ...fetchOptions, signal: controller.signal });
+        clearTimeout(timer);
+        if (res.ok) return res;
+        // Never retry client/auth errors (400, 401, 403, 404)
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+          return res;
+        }
+        lastError = new Error(`HTTP ${res.status}`);
+      } catch (err) {
+        clearTimeout(timer);
+        lastError = err;
+      }
+      if (attempt < maxAttempts) {
+        const delayMs = 300 * Math.pow(2, attempt - 1);
+        await new Promise((r) => setTimeout(r, delayMs));
+      }
+    }
+    throw lastError || new Error("Network request failed");
+  },
+
+  async pairExtension({ pairingCode, deviceName = "Chrome Extension", functionsUrl = null }) {
+    const base = (functionsUrl || this.functionsBaseUrl).replace(/\/$/, "");
+    const auth = getAuth();
+    const res = await this.fetchWithRetry(
+      `${base}/extension-sync`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": auth?.supabaseAnonKey || ""
+        },
+        body: JSON.stringify({
+          action: "exchange_pairing_code",
+          pairing_code: String(pairingCode || "").trim(),
+          device_name: String(deviceName || "Chrome Extension").slice(0, 80)
+        })
+      },
+      2,
+      8000
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || `Pairing failed (HTTP ${res.status})`);
+    }
+    return data;
+  },
+
+  async syncVisitEvents({ events, deviceToken, functionsUrl = null }) {
+    const base = (functionsUrl || this.functionsBaseUrl).replace(/\/$/, "");
+    const auth = getAuth();
+    const res = await this.fetchWithRetry(
+      `${base}/extension-sync`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": auth?.supabaseAnonKey || "",
+          "X-Extension-Device-Token": String(deviceToken || "")
+        },
+        body: JSON.stringify({
+          action: "ingest_events",
+          events
+        })
+      },
+      3,
+      8000
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      const err = new Error(data?.error || `Sync failed (HTTP ${res.status})`);
+      err.status = res.status;
+      err.code = data?.error_code || null;
+      throw err;
+    }
+    return data;
   },
 
   async scan({ content, type = "url", allowAi = true, engineMode = "offline", allowExperimental = false, context = null }) {

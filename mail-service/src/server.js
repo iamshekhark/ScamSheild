@@ -1,8 +1,28 @@
 // ScamShield Nodemailer Mail Microservice
 // Express HTTP server with API-key authentication, rate limiting, and branded email dispatch
 
-require("dotenv").config();
-const express = require("express");
+const path = require("node:path");
+try {
+  require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
+  if (!process.env.SMTP_HOST) {
+    require("dotenv").config({ path: path.join(__dirname, "..", "..", ".env") });
+  }
+} catch {
+  // dotenv optional if environment is already configured
+}
+
+let express;
+try {
+  express = require("express");
+} catch {
+  try {
+    const path = require("node:path");
+    express = require(path.join(__dirname, "..", "node_modules", "express"));
+  } catch (err) {
+    throw new Error("Missing express dependency. Run 'npm install' or 'npm install --prefix mail-service'. Details: " + err.message);
+  }
+}
+const crypto = require("node:crypto");
 const { MailerService } = require("./mailer");
 const {
   verificationCodeEmail,
@@ -21,6 +41,8 @@ const app = express();
 // ---------------------------------------------------------------------------
 // 0. Cross-Origin Resource Sharing (CORS) Middleware
 // ---------------------------------------------------------------------------
+// Strictly controls browser cross-origin requests.
+// CRITICAL: CORS is strictly a browser access policy, NEVER an authentication mechanism.
 const ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "http://localhost:5174",
@@ -28,17 +50,26 @@ const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:5174",
   "http://localhost:3000"
 ]);
+
+if (process.env.ALLOWED_ORIGINS) {
+  process.env.ALLOWED_ORIGINS.split(",").forEach((o) => {
+    const trimmed = o.trim();
+    if (trimmed) ALLOWED_ORIGINS.add(trimmed);
+  });
+}
 if (process.env.ALLOWED_ORIGIN) {
-  process.env.ALLOWED_ORIGIN.split(",").forEach((o) => ALLOWED_ORIGINS.add(o.trim()));
+  process.env.ALLOWED_ORIGIN.split(",").forEach((o) => {
+    const trimmed = o.trim();
+    if (trimmed) ALLOWED_ORIGINS.add(trimmed);
+  });
+}
+if (process.env.ALLOWED_EXTENSION_ID) {
+  ALLOWED_ORIGINS.add(`chrome-extension://${process.env.ALLOWED_EXTENSION_ID.trim()}`);
 }
 
 function isOriginAllowed(origin) {
-  if (!origin) return false;
-  if (ALLOWED_ORIGINS.has(origin)) return true;
-  if (origin.startsWith("chrome-extension://")) return true;
-  if (origin.endsWith(".onrender.com")) return true;
-  if (origin.endsWith(".vercel.app")) return true;
-  return false;
+  if (!origin || typeof origin !== "string") return false;
+  return ALLOWED_ORIGINS.has(origin);
 }
 
 app.use((req, res, next) => {
@@ -50,10 +81,13 @@ app.use((req, res, next) => {
     res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key");
   }
   if (req.method === "OPTIONS") {
-    if (origin && isOriginAllowed(origin)) {
-      return res.sendStatus(204);
+    if (origin && !isOriginAllowed(origin)) {
+      return res.status(403).json({
+        error: "Forbidden",
+        message: "Origin not allowed by CORS policy."
+      });
     }
-    return res.status(403).json({ error: "Origin not allowed by CORS" });
+    return res.sendStatus(204);
   }
   next();
 });
@@ -61,6 +95,22 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: "500kb" }));
 
 const mailer = new MailerService();
+
+// ---------------------------------------------------------------------------
+// In-Memory Verification Challenge Store (Salted SHA-256 OTPs)
+// ---------------------------------------------------------------------------
+const verificationChallenges = new Map();
+const OTP_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
+const OTP_COOLDOWN_MS = 60 * 1000;   // 60 seconds resend cooldown
+const OTP_MAX_ATTEMPTS = 5;
+
+function generateSecureOtp() {
+  return crypto.randomInt(100000, 1000000).toString();
+}
+
+function hashOtpCode(code, salt) {
+  return crypto.createHash("sha256").update(`${salt}:${code.trim()}`).digest("hex");
+}
 
 // ---------------------------------------------------------------------------
 // 1. In-Memory Sliding-Window Rate Limiter
@@ -95,37 +145,54 @@ function rateLimiter(req, res, next) {
 // ---------------------------------------------------------------------------
 // 2. Server-to-Server API Key Authentication Middleware
 // ---------------------------------------------------------------------------
-function requireApiKey(req, res, next) {
-  const origin = req.headers.origin || "";
-  const isLocalOrigin = origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:") || origin.startsWith("chrome-extension://");
-  const isAllowedOrigin = isOriginAllowed(origin) || isLocalOrigin;
-  const isLocalIp = req.ip === "127.0.0.1" || req.ip === "::1" || req.ip === "::ffff:127.0.0.1";
+// Enforces strict API-key verification on all sensitive endpoints.
+// CRITICAL: Bypasses based on Origin or IP headers are completely forbidden.
 
-  // Allow health endpoint, preflight OPTIONS, local OAuth PKCE flow, and local UI dispatch without API key
-  if (req.path === "/health" || req.method === "OPTIONS" || req.path.startsWith("/oauth/") || isAllowedOrigin || isLocalIp) {
+function timingSafeEqualStr(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function requireApiKey(req, res, next) {
+  // 1. Allow preflight OPTIONS (handled strictly by CORS middleware)
+  if (req.method === "OPTIONS") {
     return next();
   }
 
-  // If no API_KEY configured on server, warn and reject in production
-  if (!API_KEY) {
-    console.warn("[MailService] WARNING: MAIL_SERVICE_API_KEY is not set on the server.");
+  // 2. Allow public health status check (GET /health only, exposes zero secrets)
+  if (req.path === "/health" && req.method === "GET") {
+    return next();
+  }
+
+  // 3. Allow public client verification endpoints (rate-limited, server-generated OTP, zero secrets leaked)
+  if (req.path === "/verification/request" || req.path === "/verification/verify") {
+    return next();
+  }
+
+  // 4. For ALL sensitive routes (/send, /send-verification-code, /oauth/*, etc.), require valid API key
+  const serverApiKey = process.env.MAIL_SERVICE_API_KEY || API_KEY;
+  if (!serverApiKey) {
+    console.error("[MailService] CRITICAL CONFIGURATION ERROR: MAIL_SERVICE_API_KEY is not configured.");
     return res.status(500).json({
       error: "Server Configuration Error",
       message: "MAIL_SERVICE_API_KEY is not configured on the mail service."
     });
   }
 
-  const authHeader = req.headers["authorization"] || "";
-  const xApiKey = req.headers["x-api-key"] || "";
+  const authHeader = req.headers["authorization"] || req.headers["Authorization"] || "";
+  const xApiKey = req.headers["x-api-key"] || req.headers["X-API-Key"] || "";
 
   let providedKey = "";
-  if (xApiKey) {
-    providedKey = xApiKey;
+  if (xApiKey && typeof xApiKey === "string") {
+    providedKey = xApiKey.trim();
   } else if (authHeader.startsWith("Bearer ")) {
     providedKey = authHeader.replace(/^Bearer\s+/i, "").trim();
   }
 
-  if (!providedKey || providedKey !== API_KEY) {
+  if (!providedKey || !timingSafeEqualStr(providedKey, serverApiKey)) {
     return res.status(401).json({
       error: "Unauthorized",
       message: "Invalid or missing API key."
@@ -145,7 +212,10 @@ app.use(requireApiKey);
 
 // Health & Status Check
 app.get("/health", async (req, res) => {
-  const connStatus = await mailer.verifyConnection();
+  const isLiveTest = process.env.LIVE_SMTP_TEST === "true";
+  const connStatus = (process.env.NODE_ENV === "test" && !isLiveTest)
+    ? { configured: mailer.isConfigured(), status: mailer.isConfigured() ? "SMTP configured (test mode)" : "SMTP unconfigured (missing host or user)" }
+    : await mailer.verifyConnection();
   res.status(200).json({
     status: "ok",
     service: "scamshield-mail-service",
@@ -187,7 +257,7 @@ app.post("/send", async (req, res) => {
   }
 });
 
-// Branded 6-Digit OTP Verification Code Dispatch
+// Branded 6-Digit OTP Verification Code Dispatch (Server-to-Server, Authenticated)
 app.post("/send-verification-code", async (req, res) => {
   try {
     const { email, code, purpose = "registration", expiryMinutes = 10 } = req.body || {};
@@ -203,6 +273,13 @@ app.post("/send-verification-code", async (req, res) => {
       return res.status(400).json({
         error: "Bad Request",
         message: "A 6-digit numeric verification 'code' is required."
+      });
+    }
+
+    if (!mailer.isConfigured()) {
+      return res.status(503).json({
+        success: false,
+        error: "SMTP transporter is not configured on this server"
       });
     }
 
@@ -227,10 +304,216 @@ app.post("/send-verification-code", async (req, res) => {
       messageId: result.messageId
     });
   } catch (err) {
-    console.error("[MailService /send-verification-code] Error:", err.message);
-    return res.status(500).json({
+    let status = 500;
+    if (err.message && err.message.includes("Invalid destination email")) status = 400;
+    else if (err.message && err.message.includes("not configured")) status = 503;
+    else if (err.message && (err.message.includes("authentication failed") || err.message.includes("timeout") || err.message.includes("rejected"))) status = 502;
+
+    return res.status(status).json({
       success: false,
       error: err.message
+    });
+  }
+});
+
+// Client Email Verification Code Request (Generates Secure OTP, Rate-Limited, Dispatches Branded Email)
+app.post("/verification/request", async (req, res) => {
+  try {
+    const { email, purpose = "recipient_verification", userId } = req.body || {};
+    const cleanEmail = (email || "").toLowerCase().trim();
+
+    if (!cleanEmail || !mailer.validateEmail(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        error: "A valid email address is required."
+      });
+    }
+
+    const now = Date.now();
+    const challengeKey = `${cleanEmail}:${purpose}`;
+
+    // 1. Enforce 60-second cooldown per email
+    const existing = verificationChallenges.get(challengeKey);
+    if (existing && !existing.consumed && existing.resendAfter > now) {
+      const waitSeconds = Math.max(1, Math.ceil((existing.resendAfter - now) / 1000));
+      return res.status(429).json({
+        success: false,
+        error: `Please wait ${waitSeconds} seconds before requesting a new verification code.`,
+        retryAfter: waitSeconds
+      });
+    }
+
+    // 2. Validate SMTP configuration before issuing code
+    if (!mailer.isConfigured()) {
+      return res.status(503).json({
+        success: false,
+        error: "SMTP service is not configured. Missing required SMTP host or user."
+      });
+    }
+
+    // 3. Generate cryptographically secure OTP & Salt
+    const code = generateSecureOtp();
+    const salt = crypto.randomBytes(16).toString("hex");
+    const codeHash = `${salt}:${hashOtpCode(code, salt)}`;
+
+    // 4. Dispatch verification email via Nodemailer
+    const template = purpose === "password_reset"
+      ? passwordResetEmail({
+          code,
+          email: cleanEmail,
+          expiryMinutes: 5
+        })
+      : verificationCodeEmail({
+          code,
+          email: cleanEmail,
+          purpose,
+          expiryMinutes: 5
+        });
+
+    try {
+      await mailer.sendMail({
+        to: cleanEmail,
+        subject: template.subject,
+        html: template.html,
+        text: template.text
+      });
+    } catch (smtpErr) {
+      // Fail closed: if SMTP fails, DO NOT store the challenge and return clear error
+      let status = 502;
+      if (smtpErr.message.includes("authentication failed")) status = 502;
+      else if (smtpErr.message.includes("timeout")) status = 502;
+      else if (smtpErr.message.includes("rejected")) status = 502;
+
+      return res.status(status).json({
+        success: false,
+        error: `Failed to deliver verification code: ${smtpErr.message}`
+      });
+    }
+
+    // 5. Invalidate earlier unconsumed challenges and save new challenge record only after successful dispatch
+    verificationChallenges.set(challengeKey, {
+      userId: userId || null,
+      email: cleanEmail,
+      purpose,
+      codeHash,
+      salt,
+      expiresAt: now + OTP_EXPIRY_MS,
+      resendAfter: now + OTP_COOLDOWN_MS,
+      attempts: 0,
+      maxAttempts: OTP_MAX_ATTEMPTS,
+      consumed: false
+    });
+
+    // 6. Return success response (NEVER return code in response or log code)
+    return res.status(200).json({
+      success: true,
+      email: cleanEmail,
+      purpose,
+      message: "A verification code has been dispatched to your email address.",
+      resendAfterSeconds: 60,
+      expiresInMinutes: 5
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      error: err.message || "Failed to process verification request."
+    });
+  }
+});
+
+// Client Verification Code Confirmation (Salted Constant-Time Validation, 5-Attempt Lockout, Single-Use)
+app.post("/verification/verify", async (req, res) => {
+  try {
+    const { email, code, purpose = "recipient_verification", userId } = req.body || {};
+    const cleanEmail = (email || "").toLowerCase().trim();
+    const cleanCode = (code || "").trim();
+
+    if (!cleanEmail || !mailer.validateEmail(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        error: "Valid email address is required."
+      });
+    }
+
+    if (!cleanCode || !/^\d{6}$/.test(cleanCode)) {
+      return res.status(400).json({
+        success: false,
+        error: "Please enter a valid 6-digit verification code."
+      });
+    }
+
+    const challengeKey = `${cleanEmail}:${purpose}`;
+    const challenge = verificationChallenges.get(challengeKey);
+    const now = Date.now();
+
+    if (!challenge) {
+      return res.status(400).json({
+        success: false,
+        error: "No active verification challenge found. Please request a new code."
+      });
+    }
+
+    if (challenge.consumed) {
+      return res.status(400).json({
+        success: false,
+        error: "Verification code has already been consumed or is no longer valid."
+      });
+    }
+
+    if (now > challenge.expiresAt) {
+      challenge.consumed = true;
+      return res.status(400).json({
+        success: false,
+        error: "Verification code has expired. Please request a new code."
+      });
+    }
+
+    // Check maximum attempts limit
+    if (challenge.attempts >= challenge.maxAttempts) {
+      challenge.consumed = true;
+      return res.status(429).json({
+        success: false,
+        error: "Maximum verification attempts exceeded. This code has been invalidated."
+      });
+    }
+
+    challenge.attempts += 1;
+
+    // Verify salted SHA-256 hash in constant time
+    const computedHash = hashOtpCode(cleanCode, challenge.salt);
+    const storedHash = challenge.codeHash.split(":")[1];
+
+    const bufComputed = Buffer.from(computedHash, "utf8");
+    const bufStored = Buffer.from(storedHash, "utf8");
+    const isMatch = bufComputed.length === bufStored.length && crypto.timingSafeEqual(bufComputed, bufStored);
+
+    if (!isMatch) {
+      const remaining = Math.max(0, challenge.maxAttempts - challenge.attempts);
+      if (remaining === 0) {
+        challenge.consumed = true;
+      }
+      return res.status(400).json({
+        success: false,
+        error: `Incorrect verification code. ${remaining} attempts remaining.`,
+        remainingAttempts: remaining
+      });
+    }
+
+    // Success: atomically consume challenge (single-use)
+    challenge.consumed = true;
+    challenge.consumedAt = new Date().toISOString();
+
+    return res.status(200).json({
+      success: true,
+      verified: true,
+      email: cleanEmail,
+      purpose,
+      message: "Email address successfully verified."
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      error: err.message || "Verification failed."
     });
   }
 });
@@ -406,21 +689,83 @@ app.post("/send-alert", async (req, res) => {
 // 6. OAuth Token Exchange & Email Audit Service (Encrypted Persistence & Heuristics)
 // ---------------------------------------------------------------------------
 const fs = require("fs");
-const path = require("path");
-const crypto = require("crypto");
 
 const TOKEN_CACHE_FILE = process.env.TOKEN_CACHE_FILE || path.join(__dirname, "..", ".token_cache.json");
 
-function getStorageEncryptionKey() {
-  const secret = process.env.TOKEN_ENCRYPTION_KEY || process.env.MAIL_SERVICE_API_KEY;
-  if (!secret) {
-    throw new Error("CRITICAL_SECURITY_ERROR: TOKEN_ENCRYPTION_KEY or MAIL_SERVICE_API_KEY must be configured for encrypted token cache.");
+const HEX_KEY_REGEX = /^[0-9a-fA-F]{64}$/;
+
+function validateTokenEncryptionKey(key) {
+  if (!key) {
+    throw new Error(
+      "CRITICAL_SECURITY_ERROR: Dedicated TOKEN_ENCRYPTION_KEY must be configured in environment. Insecure fallbacks are strictly prohibited."
+    );
   }
-  return crypto.createHash("sha256").update(String(secret)).digest();
+  const cleanKey = String(key).trim();
+  if (!HEX_KEY_REGEX.test(cleanKey)) {
+    throw new Error(
+      "CRITICAL_SECURITY_ERROR: TOKEN_ENCRYPTION_KEY must be exactly 32 bytes represented as 64 hexadecimal characters."
+    );
+  }
+  return cleanKey;
 }
 
-function encryptCachePayload(plainText) {
-  const key = getStorageEncryptionKey();
+function getStorageEncryptionKey(overrideKey) {
+  const secret = overrideKey || process.env.TOKEN_ENCRYPTION_KEY;
+  const validHexKey = validateTokenEncryptionKey(secret);
+  return Buffer.from(validHexKey, "hex");
+}
+
+function encryptTokenV1(plaintext, overrideKey) {
+  if (!plaintext) return "";
+  const key = getStorageEncryptionKey(overrideKey);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  const combined = Buffer.concat([encrypted, authTag]);
+  return `enc:v1:${iv.toString("hex")}:${combined.toString("hex")}`;
+}
+
+function decryptTokenV1(encryptedString, overrideKey) {
+  if (!encryptedString) return "";
+  if (typeof encryptedString !== "string" || !encryptedString.startsWith("enc:v1:")) {
+    throw new Error("CRITICAL_SECURITY_ERROR: Unencrypted or malformed token rejected. All tokens must be encrypted with AES-256-GCM.");
+  }
+  const parts = encryptedString.split(":");
+  if (parts.length !== 4) {
+    throw new Error("CRITICAL_SECURITY_ERROR: Invalid encrypted token envelope structure.");
+  }
+  const iv = Buffer.from(parts[2], "hex");
+  const combined = Buffer.from(parts[3], "hex");
+  if (iv.length !== 12 || combined.length < 17) {
+    throw new Error("CRITICAL_SECURITY_ERROR: Malformed hex in encrypted token envelope.");
+  }
+  const ciphertext = combined.subarray(0, combined.length - 16);
+  const authTag = combined.subarray(combined.length - 16);
+
+  const secret = validateTokenEncryptionKey(overrideKey || process.env.TOKEN_ENCRYPTION_KEY);
+  const primaryKey = Buffer.from(secret, "hex");
+
+  const tryDecrypt = (k) => {
+    const decipher = crypto.createDecipheriv("aes-256-gcm", k, iv);
+    decipher.setAuthTag(authTag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+  };
+
+  try {
+    return tryDecrypt(primaryKey);
+  } catch {
+    try {
+      const legacyShaKey = crypto.createHash("sha256").update(secret).digest();
+      return tryDecrypt(legacyShaKey);
+    } catch {
+      throw new Error("CRITICAL_SECURITY_ERROR: Decryption failed. Authentication tag mismatch or incorrect key.");
+    }
+  }
+}
+
+function encryptCachePayload(plainText, overrideKey) {
+  const key = getStorageEncryptionKey(overrideKey);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   let encrypted = cipher.update(plainText, "utf8", "hex");
@@ -434,18 +779,36 @@ function encryptCachePayload(plainText) {
   };
 }
 
-function decryptCachePayload(envelope) {
+function decryptCachePayload(envelope, overrideKey) {
   if (!envelope || envelope.version !== "aes-256-gcm" || !envelope.iv || !envelope.tag || !envelope.data) {
     throw new Error("Invalid or unencrypted token cache envelope");
   }
-  const key = getStorageEncryptionKey();
+  const key = getStorageEncryptionKey(overrideKey);
   const iv = Buffer.from(envelope.iv, "hex");
   const authTag = Buffer.from(envelope.tag, "hex");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
-  decipher.setAuthTag(authTag);
-  let decrypted = decipher.update(envelope.data, "hex", "utf8");
-  decrypted += decipher.final("utf8");
-  return decrypted;
+
+  // 1. Primary decryption with direct 32-byte key material
+  try {
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(authTag);
+    let decrypted = decipher.update(envelope.data, "hex", "utf8");
+    decrypted += decipher.final("utf8");
+    return decrypted;
+  } catch (primaryErr) {
+    // 2. Legacy fallback: Try SHA-256 key derivation if primary failed
+    try {
+      const secret = overrideKey || process.env.TOKEN_ENCRYPTION_KEY;
+      const validHexKey = validateTokenEncryptionKey(secret);
+      const legacyKey = crypto.createHash("sha256").update(validHexKey).digest();
+      const legacyDecipher = crypto.createDecipheriv("aes-256-gcm", legacyKey, iv);
+      legacyDecipher.setAuthTag(authTag);
+      let decrypted = legacyDecipher.update(envelope.data, "hex", "utf8");
+      decrypted += legacyDecipher.final("utf8");
+      return decrypted;
+    } catch {
+      throw new Error("CRITICAL_SECURITY_ERROR: Decryption failed. Unsupported state or unable to authenticate data (auth tag mismatch or incorrect key).");
+    }
+  }
 }
 
 function loadStoredTokens() {
@@ -485,22 +848,40 @@ function evaluateEmailRules(sender, subject, bodyText) {
   if (sender.includes("<") && sender.includes(">")) {
     const displayName = sender.split("<")[0].trim().toLowerCase();
     const address = sender.split("<")[1].replace(">", "").trim().toLowerCase();
+    const senderDomain = address.includes("@") ? address.split("@")[1].trim() : address;
 
-    const trustedBrands = ["paypal", "paytm", "amazon", "apple", "google", "microsoft", "netflix", "hdfc", "sbi"];
+    const trustedBrands = [
+      { token: "paypal", domains: ["paypal.com", "paypal.me"] },
+      { token: "paytm", domains: ["paytm.com", "paytmbank.com"] },
+      { token: "amazon", domains: ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de"] },
+      { token: "apple", domains: ["apple.com", "icloud.com"] },
+      { token: "google", domains: ["google.com", "google.co.in", "gmail.com"] },
+      { token: "microsoft", domains: ["microsoft.com", "microsoftonline.com", "live.com", "office.com", "outlook.com"] },
+      { token: "netflix", domains: ["netflix.com"] },
+      { token: "hdfc", domains: ["hdfcbank.com", "hdfcbank.net"] },
+      { token: "sbi", domains: ["onlinesbi.sbi", "sbi.co.in", "sbi.bank.in"] }
+    ];
+
     for (const b of trustedBrands) {
-      if (displayName.includes(b) && !address.endsWith(`@${b}.com`)) {
-        indicators.push({
-          indicator_type: "SENDER_IMPERSONATION",
-          description: `Sender displays brand '${b.toUpperCase()}' but originates from untrusted domain '${address}'`,
-          severity: "critical"
-        });
-        score += 55;
-        break;
+      if (displayName.includes(b.token)) {
+        const isOfficial = b.domains.some((d) => senderDomain === d || senderDomain.endsWith("." + d));
+        if (!isOfficial) {
+          indicators.push({
+            indicator_type: "SENDER_IMPERSONATION",
+            description: `Sender displays brand '${b.token.toUpperCase()}' but originates from untrusted domain '${address}'`,
+            severity: "critical"
+          });
+          score += 55;
+          break;
+        }
       }
     }
   }
 
-  // 2. Urgent Extortion / Account Suspension
+  // 2. Negation Check: Ensure educational / security disclaimers are not flagged as threats
+  const hasSecurityNegation = /(do\s+not|never|don't|should\s+not)\s+(share|disclose|give|send|enter)\s+.*(otp|pin|password|credentials)/i.test(content);
+
+  // 3. Urgent Extortion / Account Suspension
   if (/(account.*suspend|account.*block|verify.*immediately|urgent action required|terminate.*access)/i.test(content)) {
     indicators.push({
       indicator_type: "URGENT_EXTORTION",
@@ -510,8 +891,8 @@ function evaluateEmailRules(sender, subject, bodyText) {
     score += 35;
   }
 
-  // 3. OTP or Password Harvesting
-  if (/(share.*otp|enter.*otp|provide.*password|send.*code|wire.*funds|crypto.*transfer)/i.test(content)) {
+  // 4. OTP or Password Harvesting
+  if (!hasSecurityNegation && /(share.*otp|enter.*otp|provide.*password|send.*code|wire.*funds|crypto.*transfer)/i.test(content)) {
     indicators.push({
       indicator_type: "CREDENTIAL_HARVESTING",
       description: "Requests confidential OTP verification codes, credentials, or wire transfers",
@@ -520,7 +901,7 @@ function evaluateEmailRules(sender, subject, bodyText) {
     score += 50;
   }
 
-  // 4. Overdue Invoices
+  // 5. Overdue Invoices & Wire Fraud
   if (/(invoice.*attached|payment.*overdue|wire.*amount|gift card|bitcoin wallet)/i.test(content)) {
     indicators.push({
       indicator_type: "FINANCIAL_FRAUD",
@@ -530,6 +911,30 @@ function evaluateEmailRules(sender, subject, bodyText) {
     score += 25;
   }
 
+  // 6. Digital Arrest & Legal Coercion
+  if (/(?:digital\s+arrest|cbi\s+arrest|police\s+interrogation|customs\s+department\s+narcotics|mha\s+cyber\s+crime\s+notice)/i.test(content)) {
+    indicators.push({
+      indicator_type: "DIGITAL_ARREST_EXTORTION",
+      description: "Coercive legal impersonation: Police and CBI never conduct video interrogations or digital arrests",
+      severity: "critical"
+    });
+    score += 60;
+  }
+
+  // 7. Embedded Risky URLs
+  const urlMatches = content.match(/https?:\/\/[^\s]+/g) || [];
+  for (const u of urlMatches) {
+    if (/\.(xyz|top|buzz|click|club|tk|ml|cf|gq|icu|rest|surf)\b/i.test(u) || /^\d{1,3}(\.\d{1,3}){3}$/.test(u)) {
+      indicators.push({
+        indicator_type: "SUSPICIOUS_LINK",
+        description: `Contains embedded link pointing to risky throwaway or IP host [${u.slice(0, 35)}...]`,
+        severity: "high"
+      });
+      score += 35;
+      break;
+    }
+  }
+
   const finalScore = Math.min(100, score);
   let riskLevel = "safe";
   if (finalScore >= 75) riskLevel = "critical";
@@ -537,93 +942,189 @@ function evaluateEmailRules(sender, subject, bodyText) {
   else if (finalScore >= 25) riskLevel = "medium";
   else if (finalScore > 0) riskLevel = "low";
 
-  const explanation = finalScore > 50
+  const explanation = finalScore >= 50
     ? "High-risk scam indicators detected in message headers and content."
     : finalScore > 0
-    ? "Low-level promotional or unsolicited pattern detected."
+    ? "Low-level promotional or cautionary pattern detected."
     : "Legitimate email with authentic sender headers and no suspicious links or urgent extortion detected.";
 
-  const recommendations = finalScore > 50
+  const recommendations = finalScore >= 50
     ? ["Do not click links or reply to this email.", "Mark as Phishing in your email provider."]
     : ["Standard safe email. No action required."];
 
   return { score: finalScore, level: riskLevel, indicators, explanation, recommendations };
 }
 
-async function fetchAndAuditGmailMessages(accessToken) {
+async function fetchAndAuditGmailMessages(accessToken, cursor = null, maxResults = 10) {
   try {
-    const listRes = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10", {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
-    if (listRes.status === 401) {
-      const err = new Error("Gmail access token expired or unauthorized");
-      err.status = 401;
-      throw err;
-    }
-    if (!listRes.ok) {
-      console.warn("[Gmail API] list messages status:", listRes.status);
-      return [];
-    }
-    const listData = await listRes.json();
-    const messages = listData.messages || [];
-    const auditResults = [];
+    const limit = Math.min(50, Math.max(1, parseInt(maxResults, 10) || 10));
+    let messageIds = [];
+    let nextCursor = cursor;
 
-    for (const item of messages) {
+    // 1. If cursor (historyId) is present, attempt incremental sync via Gmail History API
+    if (cursor) {
       try {
-        const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${item.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`, {
+        const historyUrl = `https://gmail.googleapis.com/gmail/v1/users/me/history?startHistoryId=${encodeURIComponent(cursor)}&maxResults=${limit}`;
+        const histRes = await fetch(historyUrl, {
           headers: { Authorization: `Bearer ${accessToken}` }
         });
-        if (!msgRes.ok) continue;
-        const msgData = await msgRes.json();
-        const headers = msgData.payload?.headers || [];
-        const fromHeader = headers.find((h) => h.name.toLowerCase() === "from")?.value || "Unknown Sender";
-        const subjectHeader = headers.find((h) => h.name.toLowerCase() === "subject")?.value || "No Subject";
-        const dateHeader = headers.find((h) => h.name.toLowerCase() === "date")?.value;
-        const snippet = msgData.snippet || "";
 
-        const audit = evaluateEmailRules(fromHeader, subjectHeader, snippet);
-
-        auditResults.push({
-          provider_message_id: item.id,
-          sender_address: fromHeader,
-          subject_redacted: subjectHeader,
-          risk_score: audit.score,
-          risk_level: audit.level,
-          detection_method: "rules",
-          indicators: audit.indicators,
-          explanation: audit.explanation,
-          recommended_actions: audit.recommendations,
-          scanned_at: new Date().toISOString(),
-          created_at: dateHeader ? new Date(dateHeader).toISOString() : new Date().toISOString()
-        });
-      } catch (itemErr) {
-        console.warn("[Gmail Audit] error reading message:", item.id, itemErr.message);
+        if (histRes.status === 200) {
+          const histData = await histRes.json();
+          nextCursor = histData.historyId || cursor;
+          const historyItems = histData.history || [];
+          for (const item of historyItems) {
+            const added = item.messagesAdded || [];
+            for (const m of added) {
+              if (m.message?.id && !messageIds.includes(m.message.id)) {
+                messageIds.push(m.message.id);
+              }
+            }
+          }
+        } else if (histRes.status === 404) {
+          // History ID expired or too old per Google API spec; fall back to standard list
+          cursor = null;
+        }
+      } catch (histErr) {
+        console.warn("[Gmail History API] incremental check fallback:", histErr.message);
+        cursor = null;
       }
     }
+
+    // 2. Standard message list query if cursor was absent or history fell back
+    if (!cursor || messageIds.length === 0) {
+      const listRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      if (listRes.status === 401) {
+        const err = new Error("Gmail access token expired or unauthorized");
+        err.status = 401;
+        throw err;
+      }
+      if (!listRes.ok) {
+        const errBody = await listRes.text().catch(() => "");
+        const err = new Error(`Gmail API list messages error (HTTP ${listRes.status})${errBody ? `: ${errBody.slice(0, 160)}` : ""}`);
+        err.status = listRes.status;
+        throw err;
+      }
+      const listData = await listRes.json();
+      messageIds = (listData.messages || []).map((m) => m.id);
+
+      // Fetch user profile to get latest historyId for subsequent incremental sync
+      try {
+        const profRes = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        if (profRes.ok) {
+          const profData = await profRes.json();
+          if (profData.historyId) nextCursor = String(profData.historyId);
+        }
+      } catch {}
+    }
+
+    const auditResults = [];
+    const targetIds = messageIds.slice(0, limit);
+    const BATCH_SIZE = 5;
+
+    for (let i = 0; i < targetIds.length; i += BATCH_SIZE) {
+      const batch = targetIds.slice(i, i + BATCH_SIZE);
+      const batchResults = await Promise.all(
+        batch.map(async (msgId) => {
+          try {
+            const msgRes = await fetch(
+              `https://gmail.googleapis.com/gmail/v1/users/me/messages/${msgId}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
+              { headers: { Authorization: `Bearer ${accessToken}` } }
+            );
+            if (!msgRes.ok) return null;
+            const msgData = await msgRes.json();
+            const headers = msgData.payload?.headers || [];
+            const fromHeader = headers.find((h) => h.name.toLowerCase() === "from")?.value || "Unknown Sender";
+            const subjectHeader = headers.find((h) => h.name.toLowerCase() === "subject")?.value || "No Subject";
+            const dateHeader = headers.find((h) => h.name.toLowerCase() === "date")?.value;
+            const snippet = msgData.snippet || "";
+
+            const audit = evaluateEmailRules(fromHeader, subjectHeader, snippet);
+
+            return {
+              provider_message_id: msgId,
+              sender_address: fromHeader,
+              subject_redacted: subjectHeader,
+              risk_score: audit.score,
+              risk_level: audit.level,
+              detection_method: "rules",
+              indicators: audit.indicators,
+              explanation: audit.explanation,
+              recommended_actions: audit.recommendations,
+              scanned_at: new Date().toISOString(),
+              created_at: dateHeader ? new Date(dateHeader).toISOString() : new Date().toISOString()
+            };
+          } catch (itemErr) {
+            console.warn("[Gmail Audit] error reading message:", msgId, itemErr.message);
+            return null;
+          }
+        })
+      );
+      batchResults.forEach((item) => {
+        if (item) auditResults.push(item);
+      });
+    }
+
+    auditResults.scannedMessages = auditResults;
+    auditResults.nextCursor = nextCursor;
     return auditResults;
   } catch (err) {
-    if (err.status === 401) throw err;
+    if (err.status === 401 || err.status === 429 || err.status >= 500) throw err;
     console.warn("[Gmail API] fetch error:", err.message);
-    return [];
+    throw err;
   }
 }
 
-async function fetchAndAuditOutlookMessages(accessToken) {
+async function fetchAndAuditOutlookMessages(accessToken, cursor = null, maxResults = 10) {
   try {
-    const listRes = await fetch("https://graph.microsoft.com/v1.0/me/messages?$top=10&$select=id,from,subject,bodyPreview,receivedDateTime", {
-      headers: { Authorization: `Bearer ${accessToken}` }
+    const limit = Math.min(50, Math.max(1, parseInt(maxResults, 10) || 10));
+    let queryUrl = "";
+    let nextCursor = cursor;
+
+    // 1. Determine query endpoint: follow deltaLink or query delta with deltaToken
+    if (cursor) {
+      if (cursor.startsWith("http://") || cursor.startsWith("https://")) {
+        queryUrl = cursor;
+      } else {
+        queryUrl = `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$top=${limit}&$deltatoken=${encodeURIComponent(cursor)}&$select=id,from,subject,bodyPreview,receivedDateTime`;
+      }
+    } else {
+      queryUrl = `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$top=${limit}&$select=id,from,subject,bodyPreview,receivedDateTime`;
+    }
+
+    let listRes = await fetch(queryUrl, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Prefer: `odata.maxpagesize=${limit}`
+      }
     });
+
+    // Fallback to standard messages list if delta query is not supported on this folder
+    if (listRes.status === 400 || listRes.status === 404) {
+      listRes = await fetch(
+        `https://graph.microsoft.com/v1.0/me/messages?$top=${limit}&$select=id,from,subject,bodyPreview,receivedDateTime`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+    }
+
     if (listRes.status === 401) {
       const err = new Error("Outlook access token expired or unauthorized");
       err.status = 401;
       throw err;
     }
     if (!listRes.ok) {
-      console.warn("[Outlook Graph API] messages list status:", listRes.status);
-      return [];
+      const err = new Error(`Microsoft Graph API error (HTTP ${listRes.status})`);
+      err.status = listRes.status;
+      throw err;
     }
+
     const listData = await listRes.json();
     const messages = listData.value || [];
+    nextCursor = listData["@odata.deltaLink"] || listData["@odata.nextLink"] || nextCursor;
     const auditResults = [];
 
     for (const msg of messages) {
@@ -654,12 +1155,82 @@ async function fetchAndAuditOutlookMessages(accessToken) {
         console.warn("[Outlook Audit] error reading message:", msg.id, itemErr.message);
       }
     }
+
+    auditResults.scannedMessages = auditResults;
+    auditResults.nextCursor = nextCursor;
     return auditResults;
   } catch (err) {
-    if (err.status === 401) throw err;
     console.warn("[Outlook Graph API] fetch error:", err.message);
-    return [];
+    throw err;
   }
+}
+
+async function refreshAccessTokenDirect(provider, refreshToken) {
+  if (provider === "gmail") {
+    const clientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || "";
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET || "";
+    if (!clientId || !clientSecret) {
+      throw new Error("Google OAuth credentials are not configured in environment");
+    }
+
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: "refresh_token"
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      const err = new Error(data.error_description || data.error || "Google token refresh failed");
+      err.code = data.error === "invalid_grant" ? "REVOKED_CONSENT" : "REFRESH_FAILED";
+      err.status = res.status;
+      throw err;
+    }
+
+    return {
+      accessToken: data.access_token,
+      rotatedRefreshToken: data.refresh_token || null,
+      expiresIn: data.expires_in || 3600
+    };
+  } else if (provider === "outlook") {
+    const clientId = process.env.MICROSOFT_CLIENT_ID || process.env.AZURE_CLIENT_ID || "";
+    const clientSecret = process.env.MICROSOFT_CLIENT_SECRET || process.env.AZURE_CLIENT_SECRET || "";
+    const tenantId = process.env.MICROSOFT_TENANT_ID || "common";
+    if (!clientId || !clientSecret) {
+      throw new Error("Microsoft OAuth credentials are not configured in environment");
+    }
+
+    const res = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: "refresh_token"
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      const err = new Error(data.error_description || data.error || "Microsoft token refresh failed");
+      err.code = data.error === "invalid_grant" ? "REVOKED_CONSENT" : "REFRESH_FAILED";
+      err.status = res.status;
+      throw err;
+    }
+
+    return {
+      accessToken: data.access_token,
+      rotatedRefreshToken: data.refresh_token || null,
+      expiresIn: data.expires_in || 3600
+    };
+  }
+  throw new Error(`Unsupported provider: ${provider}`);
 }
 
 async function refreshProviderToken(email, tokenEntry) {
@@ -1024,6 +1595,100 @@ app.post("/oauth/disconnect", async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// 7. Internal Stateless Mailbox Audit Worker Endpoint (Server-to-Server)
+// ---------------------------------------------------------------------------
+// Called exclusively by Supabase Edge Functions with X-API-Key.
+// Stateless: Uses decrypted refreshToken provided in the authenticated request payload.
+// Fetches fresh messages, runs heuristic rules, supports pagination and incremental sync,
+// and detects token rotation or revocation without storing credentials on disk.
+
+app.post("/internal/audit-mailbox", async (req, res) => {
+  try {
+    const { userId, accountId, provider, emailAddress, refreshToken, cursor, maxResults = 20 } = req.body || {};
+
+    if (!provider || !["gmail", "outlook"].includes(provider)) {
+      return res.status(400).json({ success: false, error: "Invalid or unsupported provider. Must be 'gmail' or 'outlook'." });
+    }
+    if (!refreshToken) {
+      return res.status(400).json({ success: false, error: "Missing required refreshToken parameter." });
+    }
+    if (!emailAddress) {
+      return res.status(400).json({ success: false, error: "Missing required emailAddress parameter." });
+    }
+
+    const cleanEmail = emailAddress.toLowerCase().trim();
+    const effectiveLimit = Math.min(50, Math.max(1, parseInt(maxResults, 10) || 20));
+
+    // 1. Refresh access token directly via provider token endpoint
+    let refreshResult;
+    try {
+      refreshResult = await refreshAccessTokenDirect(provider, refreshToken);
+    } catch (refErr) {
+      if (refErr.code === "REVOKED_CONSENT" || refErr.status === 400 || refErr.status === 401) {
+        return res.status(200).json({
+          success: false,
+          status: "token_revoked",
+          error: "Mailbox refresh token has expired or consent was revoked by provider.",
+          provider,
+          email: cleanEmail
+        });
+      }
+      throw refErr;
+    }
+
+    if (!refreshResult || !refreshResult.accessToken) {
+      return res.status(502).json({
+        success: false,
+        status: "provider_error",
+        error: "Failed to obtain access token from upstream identity provider.",
+        retryable: true
+      });
+    }
+
+    const accessToken = refreshResult.accessToken;
+    const rotatedRefreshToken = refreshResult.rotatedRefreshToken || null;
+
+    // 2. Fetch and audit recent messages from the provider
+    let fetchResult;
+    if (provider === "gmail") {
+      fetchResult = await fetchAndAuditGmailMessages(accessToken, cursor, effectiveLimit);
+    } else {
+      fetchResult = await fetchAndAuditOutlookMessages(accessToken, cursor, effectiveLimit);
+    }
+
+    const scannedMessages = Array.isArray(fetchResult) ? fetchResult : (fetchResult.scannedMessages || []);
+    const nextCursor = fetchResult.nextCursor || null;
+
+    return res.status(200).json({
+      success: true,
+      status: "connected",
+      provider,
+      email: cleanEmail,
+      messagesAudited: scannedMessages.length,
+      scannedMessages,
+      nextCursor,
+      rotatedRefreshToken
+    });
+  } catch (err) {
+    if (err.status === 429) {
+      return res.status(429).json({
+        success: false,
+        status: "rate_limited",
+        error: "Upstream provider rate limit reached. Please retry after a brief delay.",
+        retryable: true
+      });
+    }
+    console.error("[Internal Audit Worker] Error:", err.message);
+    return res.status(502).json({
+      success: false,
+      status: "provider_error",
+      error: `Upstream integration error: ${err.message}`,
+      retryable: true
+    });
+  }
+});
+
 // Start listener only when run directly (not during tests)
 if (require.main === module) {
   app.listen(PORT, () => {
@@ -1037,9 +1702,14 @@ module.exports = {
   app,
   mailer,
   rateLimitMap,
+  isOriginAllowed,
+  requireApiKey,
+  validateTokenEncryptionKey,
   getStorageEncryptionKey,
   encryptCachePayload,
   decryptCachePayload,
+  encryptTokenV1,
+  decryptTokenV1,
   loadStoredTokens,
   persistStoredTokens,
   mailTokens,
@@ -1047,5 +1717,9 @@ module.exports = {
   refreshProviderToken,
   evaluateEmailRules,
   fetchAndAuditGmailMessages,
-  fetchAndAuditOutlookMessages
+  fetchAndAuditOutlookMessages,
+  refreshAccessTokenDirect,
+  verificationChallenges,
+  generateSecureOtp,
+  hashOtpCode
 };

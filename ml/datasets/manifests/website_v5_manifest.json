@@ -1,0 +1,33 @@
+{
+  "task": "website_content",
+  "dataset_version": "5.0.0-alpha",
+  "created_at": "2026-11-26T10:20:46.299690+00:00",
+  "grouping_strategy": "public_suffix_list_registrable_domain",
+  "splits": {
+    "train": {
+      "count": 20,
+      "classes": {
+        "legitimate": 13,
+        "phishing": 6,
+        "scam": 1
+      }
+    },
+    "validation": {
+      "count": 6,
+      "classes": {
+        "scam": 2,
+        "phishing": 2,
+        "legitimate": 2
+      }
+    },
+    "test": {
+      "count": 6,
+      "classes": {
+        "legitimate": 3,
+        "scam": 2,
+        "phishing": 1
+      }
+    }
+  },
+  "zero_domain_leakage": true
+}

@@ -1,0 +1,33 @@
+{
+  "manifest_version": "1.0.0",
+  "updated_at": "2026-10-31T07:31:58.336241+00:00",
+  "models": {
+    "url": {
+      "model_type": "LogisticRegression_CharTfidf",
+      "activation_status": "disabled_insufficient_sample_size",
+      "is_production_ready": false,
+      "accuracy": 0.5714,
+      "macro_f1": 0.5179,
+      "train_samples": 29,
+      "test_samples": 7
+    },
+    "text_email": {
+      "model_type": "LogisticRegression_CharTfidf",
+      "activation_status": "disabled_insufficient_sample_size",
+      "is_production_ready": false,
+      "accuracy": 0.5,
+      "macro_f1": 0.3667,
+      "train_samples": 17,
+      "test_samples": 6
+    },
+    "payment": {
+      "model_type": "LogisticRegression_CharTfidf",
+      "activation_status": "disabled_insufficient_sample_size",
+      "is_production_ready": false,
+      "accuracy": 0.4,
+      "macro_f1": 0.1905,
+      "train_samples": 13,
+      "test_samples": 5
+    }
+  }
+}

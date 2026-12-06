@@ -9,13 +9,19 @@ max_rows = 1000
 [db]
 port = 54322
 shadow_port = 54320
-major_version = 15
 
 [auth]
-site_url = "http://localhost:3000"
-additional_redirect_urls = ["https://localhost:3000/*", "chrome-extension://*"]
+additional_redirect_urls = ["http://localhost:5173/*", "https://localhost:3000/*", "chrome-extension://*"]
 jwt_expiry = 3600
 enable_signup = true
+
+[auth.email.template.magic_link]
+subject = "Your ScamShield Sign-in Code"
+content_path = "./supabase/templates/magic_link_otp.html"
+
+[auth.email.template.recovery]
+subject = "Your ScamShield Password Reset Code"
+content_path = "./supabase/templates/recovery.html"
 
 [edge_runtime]
 port = 54323

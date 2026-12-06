@@ -46,8 +46,8 @@ export interface BrandEntry {
 }
 
 export const TRUSTED_BRANDS: BrandEntry[] = [
-  { name: "Paytm", token: "paytm", domains: ["paytm.com", "paytmbank.com", "paytmpayments.com"], lookalikes: ["paytrn", "pay-tm", "paytmm", "payt-m"] },
-  { name: "Amazon", token: "amazon", domains: ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amazonaws.com"], lookalikes: ["amaz0n", "amazn", "amazon-security", "amzon"] },
+  { name: "Paytm", token: "paytm", domains: ["paytm.com", "paytm.in", "paytmbank.com", "paytmpayments.com"], lookalikes: ["paytrn", "pay-tm", "paytmm", "payt-m"] },
+  { name: "Amazon", token: "amazon", domains: ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amazonaws.com", "amazon.jobs"], lookalikes: ["amaz0n", "amazn", "amazon-security", "amzon"] },
   { name: "PayPal", token: "paypal", domains: ["paypal.com", "paypal.me"], lookalikes: ["paypa1", "pay-pal", "paypai", "paypal-verify"] },
   { name: "State Bank of India", token: "sbi", domains: ["onlinesbi.sbi", "sbi.co.in", "sbi.bank.in"], lookalikes: ["sbi-reward", "onlinesbi-kyc", "sbikyc", "sbi-secure-login"] },
   { name: "HDFC Bank", token: "hdfc", domains: ["hdfcbank.com", "hdfcbank.net"], lookalikes: ["hdfc-update", "hdfc-netbanking", "hdfcbank-kyc"] },
@@ -58,8 +58,65 @@ export const TRUSTED_BRANDS: BrandEntry[] = [
   { name: "Microsoft", token: "microsoft", domains: ["microsoft.com", "microsoftonline.com", "live.com", "office.com", "outlook.com"], lookalikes: ["micros0ft", "microsoft-verify"] },
   { name: "Apple", token: "apple", domains: ["apple.com", "icloud.com"], lookalikes: ["appl0", "apple-id-verify"] },
   { name: "GitHub", token: "github", domains: ["github.com", "github.io"], lookalikes: ["g1thub", "github-auth"] },
-  { name: "India Post", token: "indiapost", domains: ["indiapost.gov.in"], lookalikes: ["indiapost-tracking", "indiapost-parcel", "indiapost-fee"] }
+  { name: "India Post", token: "indiapost", domains: ["indiapost.gov.in"], lookalikes: ["indiapost-tracking", "indiapost-parcel", "indiapost-fee"] },
+  { name: "LinkedIn", token: "linkedin", domains: ["linkedin.com", "licdn.com"], lookalikes: ["1inkedin", "linkedln", "linkedin-verify"] },
+  { name: "IRCTC", token: "irctc", domains: ["irctc.co.in", "indianrail.gov.in"], lookalikes: ["irctc-lucky", "irctc-refund"] },
+  { name: "Razorpay", token: "razorpay", domains: ["razorpay.com", "rzp.io"], lookalikes: ["razorpay-refund", "raz0rpay"] },
+  { name: "Mozilla", token: "mozilla", domains: ["mozilla.org", "support.mozilla.org"], lookalikes: ["moz1lla", "mozilla-support-fix"] },
+  { name: "MIT", token: "mit", domains: ["mit.edu", "ocw.mit.edu"], lookalikes: [] },
+  { name: "F-Droid", token: "fdroid", domains: ["f-droid.org"], lookalikes: ["f-dr0id"] }
 ];
+
+export interface VerifiedBrandRegistryEntry {
+  brand: string;
+  verified_domains: string[];
+  verification_source: "official_domain_registry";
+  verification_status: "verified";
+}
+
+export const VERIFIED_BRAND_REGISTRY: VerifiedBrandRegistryEntry[] = TRUSTED_BRANDS.map((b) => ({
+  brand: b.name,
+  verified_domains: b.domains,
+  verification_source: "official_domain_registry",
+  verification_status: "verified"
+}));
+
+export const VERIFIED_OAUTH_PROVIDERS = [
+  { provider: "LinkedIn", domains: ["linkedin.com"], paths: ["/oauth/", "/uas/login"] },
+  { provider: "Google", domains: ["accounts.google.com"], paths: ["/o/oauth2/", "/signin/oauth"] },
+  { provider: "Apple", domains: ["appleid.apple.com"], paths: ["/auth/authorize"] },
+  { provider: "Microsoft", domains: ["login.microsoftonline.com", "login.live.com"], paths: ["/oauth2/", "/authorize"] },
+  { provider: "GitHub", domains: ["github.com"], paths: ["/login/oauth/"] }
+];
+
+export function normalizeHostname(rawHost: string): string {
+  return String(rawHost || "").toLowerCase().trim().replace(/\.+$/, "");
+}
+
+export function isOfficialBrandHost(host: string, brand: BrandEntry): boolean {
+  const clean = normalizeHostname(host);
+  if (!clean) return false;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(clean) || clean.includes(":")) return false;
+  return brand.domains.some((d) => clean === d || clean.endsWith("." + d));
+}
+
+export function classifyOAuthRedirect(targetUrl: string): { isVerifiedOAuth: boolean; provider: string | null; host: string } {
+  try {
+    const u = new URL(targetUrl);
+    const host = normalizeHostname(u.hostname);
+    const pathLower = u.pathname.toLowerCase();
+    const hasOAuthParams = u.searchParams.has("client_id") || u.searchParams.has("redirect_uri") || u.searchParams.has("response_type");
+    const matched = VERIFIED_OAUTH_PROVIDERS.find(
+      (p) => p.domains.some((d) => host === d || host.endsWith("." + d)) && p.paths.some((px) => pathLower.includes(px))
+    );
+    if (matched && hasOAuthParams) {
+      return { isVerifiedOAuth: true, provider: matched.provider, host };
+    }
+    return { isVerifiedOAuth: false, provider: null, host };
+  } catch {
+    return { isVerifiedOAuth: false, provider: null, host: "" };
+  }
+}
 
 export const RISKY_TLDS = new Set([
   "xyz", "top", "click", "buzz", "club", "tk", "ml", "ga", "cf", "gq",
@@ -168,7 +225,7 @@ export function analyzeUrlIntelligence(rawUrl: string): { indicators: DetectionI
   try {
     const urlCandidate = clean.startsWith("http://") || clean.startsWith("https://") ? clean : "https://" + clean;
     u = new URL(urlCandidate);
-    normalizedDomain = u.hostname.toLowerCase();
+    normalizedDomain = normalizeHostname(u.hostname);
   } catch {
     indicators.push({
       indicator_type: "MALFORMED_URL",
@@ -203,7 +260,7 @@ export function analyzeUrlIntelligence(rawUrl: string): { indicators: DetectionI
 
   // 3. Official Brand Validation
   for (const b of TRUSTED_BRANDS) {
-    if (b.domains.some((d) => normalizedDomain === d || normalizedDomain.endsWith("." + d))) {
+    if (isOfficialBrandHost(normalizedDomain, b)) {
       isOfficial = true;
       break;
     }
@@ -376,7 +433,11 @@ export function analyzeTextAndEmailIntelligence(
 
   // 3. Credential & OTP Divulgence
   if (!hasSecurityNegation) {
-    if (/(?:share|send|enter|provide|tell|reply\s+with)\b.{0,30}\b(?:otp|one[-\s]time\s+password|verification\s+code|6-digit\s+code|login\s+pin)\b/i.test(lower) ||
+    const hasSuspiciousLink = /https?:\/\/|bit\.ly|tinyurl|\.xyz|\.top|\.click|\.site/i.test(lower);
+    const otpRegex = hasSuspiciousLink
+      ? /(?:share|send|enter|provide|tell|reply\s+with)\b.{0,30}\b(?:otp|one[-\s]time\s+password|verification\s+code|6-digit\s+code|login\s+pin)\b/i
+      : /(?:share|send|tell|reply\s+with)\b.{0,30}\b(?:otp|one[-\s]time\s+password|verification\s+code|6-digit\s+code|login\s+pin)\b/i;
+    if (otpRegex.test(lower) ||
         /(?:otp\s+share\s+karo|otp\s+batao|pin\s+daalo|paisa\s+aane\s+ke\s+liye\s+pin|otp\s+bhejo)/i.test(lower)) {
       indicators.push({
         indicator_type: "CREDENTIAL_HARVESTING_OTP",
@@ -466,8 +527,10 @@ export function analyzeTextAndEmailIntelligence(
     });
   }
 
-  // 11. Fake Courier / Customs Parcel Detention
-  if (/\b(?:parcel|courier|customs|package|shipment|india\s*post)\b/i.test(lower) &&
+  // 11. Fake Courier / Customs Parcel Detention (guard against "no extra fee" / "released from customs")
+  const hasCourierNegation = /\b(?:no\s+(?:extra\s+)?(?:fee|fees|charges?|customs\s*duty)|released\s+from\s+customs|cleared\s+customs)\b/i.test(lower);
+  if (!hasCourierNegation &&
+      /\b(?:parcel|courier|customs|package|shipment|india\s*post)\b/i.test(lower) &&
       /\b(?:held|seized|customs\s*duty|release\s*fee|pay\s*penalty|fine)\b/i.test(lower)) {
     indicators.push({
       indicator_type: "COURIER_CUSTOMS_EXTORTION",
@@ -524,11 +587,21 @@ export function calculateDeterministicScore(indicators: DetectionIndicator[]): {
     return { score: 0, confidence: 0.9 };
   }
 
+  // Prevent double-counting the same signal type
+  const dedupedMap = new Map<string, DetectionIndicator>();
+  for (const ind of indicators) {
+    const existing = dedupedMap.get(ind.indicator_type);
+    if (!existing || ind.confidence > existing.confidence) {
+      dedupedMap.set(ind.indicator_type, ind);
+    }
+  }
+  const uniqueIndicators = Array.from(dedupedMap.values());
+
   let totalScore = 0;
   let maxWeight = 0;
   let confidenceSum = 0;
 
-  for (const ind of indicators) {
+  for (const ind of uniqueIndicators) {
     confidenceSum += ind.confidence;
     switch (ind.severity) {
       case "critical":
@@ -552,7 +625,7 @@ export function calculateDeterministicScore(indicators: DetectionIndicator[]): {
 
   // Combine: Floor guaranteed by highest severity indicator
   const combined = Math.min(100, Math.max(maxWeight, Math.round(totalScore * 0.75)));
-  const avgConfidence = Math.min(1.0, parseFloat((confidenceSum / indicators.length).toFixed(2)));
+  const avgConfidence = Math.min(1.0, parseFloat((confidenceSum / uniqueIndicators.length).toFixed(2)));
 
   return { score: combined, confidence: avgConfidence };
 }
@@ -579,6 +652,9 @@ export function combineHybridScore(
 ): {
   finalScore: number;
   confidence: number;
+  detection_confidence: number | null;
+  confidence_calibration_status: "uncalibrated_heuristic" | "uncalibrated_ai" | "fallback_unavailable";
+  is_fallback_confidence: boolean;
   classification: RiskClassification;
   method: "rules" | "ai" | "hybrid";
   limitations: string[];
@@ -597,10 +673,16 @@ export function combineHybridScore(
   // 2. Case A: AI unavailable or errored
   if (!aiResult || aiResult.available === false || typeof aiResult.risk_score !== "number") {
     limitations.push("AI analysis was unavailable or timed out; evaluated strictly via deterministic security rules.");
-    const ruleConf = ruleIndicators.length > 0 ? 0.85 : 0.7;
+    const hasRuleSignals = ruleIndicators.length > 0;
+    // Legacy fallback value (0.7 when no rules matched) is preserved only on `confidence` for backward compatibility;
+    // `detection_confidence` is explicitly null when no heuristic or AI evidence exists.
+    const ruleConf = hasRuleSignals ? 0.85 : 0.7;
     return {
       finalScore: ruleScore,
       confidence: ruleConf,
+      detection_confidence: hasRuleSignals ? 0.85 : null,
+      confidence_calibration_status: hasRuleSignals ? "uncalibrated_heuristic" : "fallback_unavailable",
+      is_fallback_confidence: !hasRuleSignals,
       classification: classifyRisk(ruleScore),
       method: "rules",
       limitations
@@ -609,7 +691,8 @@ export function combineHybridScore(
 
   // 3. Case B: Hybrid Combination
   const aiScore = Math.min(100, Math.max(0, aiResult.risk_score));
-  const aiConf = typeof aiResult.confidence === "number" ? Math.min(1.0, Math.max(0, aiResult.confidence)) : 0.8;
+  const hasExplicitAiConf = typeof aiResult.confidence === "number" && Number.isFinite(aiResult.confidence) && aiResult.confidence > 0;
+  const aiConf = hasExplicitAiConf ? Math.min(1.0, Math.max(0, aiResult.confidence as number)) : 0.8;
 
   let finalScore: number;
 
@@ -634,6 +717,9 @@ export function combineHybridScore(
   return {
     finalScore,
     confidence: combinedConfidence,
+    detection_confidence: hasExplicitAiConf || ruleIndicators.length > 0 ? combinedConfidence : null,
+    confidence_calibration_status: ruleIndicators.length > 0 ? "uncalibrated_heuristic" : (hasExplicitAiConf ? "uncalibrated_ai" : "fallback_unavailable"),
+    is_fallback_confidence: !hasExplicitAiConf && ruleIndicators.length === 0,
     classification: classifyRisk(finalScore),
     method: ruleIndicators.length > 0 ? "hybrid" : "ai",
     limitations

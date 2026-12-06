@@ -7,127 +7,18 @@ import { corsHeaders, handleCors } from "../_shared/cors.ts";
 import { EmailTemplates } from "../_shared/emailTemplates.ts";
 import { sendTransactionalEmail } from "../_shared/emailSender.ts";
 import { getAuthenticatedUser } from "../_shared/authHelper.ts";
+import {
+  analyzeTextAndEmailIntelligence,
+  calculateDeterministicScore,
+  combineHybridScore,
+  classifyRisk,
+  type DetectionIndicator,
+  type RiskClassification
+} from "../_shared/detectionEngine.ts";
+import { callGeminiAnalysis, type GeminiAnalysisResponse } from "../_shared/geminiClient.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const AI_API_KEY = Deno.env.get("AI_API_KEY") || Deno.env.get("GEMINI_API_KEY") || "";
-
-interface EmailIndicator {
-  indicator_type: string;
-  description: string;
-  severity: "low" | "medium" | "high" | "critical";
-}
-
-function evaluateEmailRules(sender: string, subject: string, bodyText: string): {
-  score: number;
-  indicators: EmailIndicator[];
-  explanation: string;
-  recommendations: string[];
-} {
-  const indicators: EmailIndicator[] = [];
-  let score = 0;
-  const content = `${sender} ${subject} ${bodyText}`.toLowerCase();
-
-  // 1. Sender Spoofing / Impersonation
-  if (sender.includes("<") && sender.includes(">")) {
-    const displayName = sender.split("<")[0].trim().toLowerCase();
-    const address = sender.split("<")[1].replace(">", "").trim().toLowerCase();
-
-    const trustedBrands = [
-      { name: "Paytm", token: "paytm", domains: ["paytm.com", "paytmbank.com"] },
-      { name: "Amazon", token: "amazon", domains: ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de"] },
-      { name: "PayPal", token: "paypal", domains: ["paypal.com", "paypal.me"] },
-      { name: "SBI", token: "sbi", domains: ["onlinesbi.sbi", "sbi.co.in", "sbi.bank.in"] },
-      { name: "HDFC", token: "hdfc", domains: ["hdfcbank.com", "hdfcbank.net"] },
-      { name: "Netflix", token: "netflix", domains: ["netflix.com"] },
-      { name: "Google", token: "google", domains: ["google.com", "google.co.in", "gmail.com"] },
-      { name: "Microsoft", token: "microsoft", domains: ["microsoft.com", "microsoftonline.com", "live.com", "office.com", "outlook.com"] },
-      { name: "Apple", token: "apple", domains: ["apple.com", "icloud.com"] }
-    ];
-    for (const b of trustedBrands) {
-      if (displayName.includes(b.token)) {
-        const senderDomain = address.includes("@") ? address.split("@")[1].trim() : address;
-        const isOfficial = b.domains.some((d) => senderDomain === d || senderDomain.endsWith("." + d));
-        if (!isOfficial) {
-          indicators.push({
-            indicator_type: "SENDER_IMPERSONATION",
-            description: `Sender displays brand '${b.name}' but originates from untrusted domain '${address}'`,
-            severity: "critical"
-          });
-          score += 55;
-          break;
-        }
-      }
-    }
-  }
-
-  // 2. Urgent Account Suspension / Extortion
-  if (/(account.*suspend|account.*block|verify.*immediately|urgent action required|terminate.*access)/i.test(content)) {
-    indicators.push({
-      indicator_type: "URGENT_EXTORTION",
-      description: "Aggressive urgency wording threatening account suspension or service termination",
-      severity: "high"
-    });
-    score += 35;
-  }
-
-  // 3. OTP or Password Divulgence
-  if (/(share.*otp|enter.*otp|provide.*password|send.*code|wire.*funds|crypto.*transfer)/i.test(content)) {
-    indicators.push({
-      indicator_type: "CREDENTIAL_HARVESTING",
-      description: "Requests confidential OTP verification codes, credentials, or wire transfers",
-      severity: "critical"
-    });
-    score += 50;
-  }
-
-  // 4. Fake Invoices / Overdue Payment Scam
-  if (/(invoice.*attached|payment.*overdue|wire.*amount|gift card|bitcoin wallet)/i.test(content)) {
-    indicators.push({
-      indicator_type: "FINANCIAL_FRAUD",
-      description: "Mentions unsolicited invoice, overdue bill, or cryptocurrency transaction",
-      severity: "medium"
-    });
-    score += 25;
-  }
-
-  // 5. Suspicious TLD / Links embedded in text
-  const urlMatches = content.match(/https?:\/\/[^\s]+/g) || [];
-  for (const u of urlMatches) {
-    if (/\.(xyz|top|buzz|click|club|tk|ml|cf|gq|icu)\b/i.test(u)) {
-      indicators.push({
-        indicator_type: "SUSPICIOUS_LINK",
-        description: `Contains embedded link pointing to risky throwaway domain [${u.slice(0, 30)}...]`,
-        severity: "high"
-      });
-      score += 30;
-      break;
-    }
-  }
-
-  score = Math.min(100, Math.max(0, score));
-
-  let explanation = "";
-  if (score >= 75) {
-    explanation = "Critical threat: high likelihood of credential theft or executive impersonation scam.";
-  } else if (score >= 50) {
-    explanation = "High risk: contains deceptive urgency and suspicious external link indicators.";
-  } else if (score >= 25) {
-    explanation = "Medium risk: contains promotional or financial terminology requiring caution.";
-  } else {
-    explanation = "Standard email: no deceptive impersonation or phishing patterns identified.";
-  }
-
-  const recommendations = score >= 50 ? [
-    "Do not click any links or download attached files.",
-    "Do not reply with passwords, OTPs, or financial information.",
-    "Verify the sender's authentic domain directly via official channels."
-  ] : [
-    "Exercise standard caution before opening external attachments."
-  ];
-
-  return { score, indicators, explanation, recommendations };
-}
 
 serve(async (req) => {
   const corsRes = handleCors(req);
@@ -153,19 +44,36 @@ serve(async (req) => {
       });
     }
 
-    const { score, indicators, explanation, recommendations } = evaluateEmailRules(sender, subject, bodyText);
+    // 1. Run Deterministic Email Intelligence
+    const { indicators, senderAnalysis } = analyzeTextAndEmailIntelligence(bodyText, sender, subject);
+    const { score: ruleScore } = calculateDeterministicScore(indicators);
 
-    let riskLevel: "low" | "medium" | "high" | "critical" = "low";
-    if (score >= 75) riskLevel = "critical";
-    else if (score >= 50) riskLevel = "high";
-    else if (score >= 25) riskLevel = "medium";
-
-    const ORDER: Array<"low" | "medium" | "high" | "critical"> = ["low", "medium", "high", "critical"];
-    for (const ind of indicators) {
-      if (ORDER.indexOf(ind.severity) > ORDER.indexOf(riskLevel)) {
-        riskLevel = ind.severity;
+    // 2. Invoke Gemini AI Analysis (if permitted)
+    let aiResponse: GeminiAnalysisResponse | null = null;
+    if (allowAi !== false) {
+      aiResponse = await callGeminiAnalysis(bodyText, "email", { sender, subject });
+      if (aiResponse && aiResponse.available && aiResponse.indicators.length > 0) {
+        for (const aiInd of aiResponse.indicators) {
+          if (!indicators.some((i) => i.indicator_type === aiInd.indicator_type)) {
+            indicators.push(aiInd);
+          }
+        }
       }
     }
+
+    // 3. Combine Hybrid Scoring
+    const { finalScore, confidence, classification, method, limitations } = combineHybridScore(
+      ruleScore,
+      indicators,
+      aiResponse
+    );
+
+    // Map classification to DB enum ('low', 'medium', 'high', 'critical')
+    let dbRiskLevel: "low" | "medium" | "high" | "critical" = "low";
+    if (classification === "critical") dbRiskLevel = "critical";
+    else if (classification === "high") dbRiskLevel = "high";
+    else if (classification === "suspicious") dbRiskLevel = "medium";
+    else dbRiskLevel = "low";
 
     // Minimized subject and fingerprint
     const subjectRedacted = subject.length > 80 ? subject.slice(0, 77) + "…" : subject;
@@ -174,6 +82,23 @@ serve(async (req) => {
     const enc = new TextEncoder();
     const fpDigest = await crypto.subtle.digest("SHA-256", enc.encode(`${sender}:${subject}:${msgId}`));
     const fingerprint = Array.from(new Uint8Array(fpDigest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+
+    let explanation = "";
+    if (aiResponse && aiResponse.summary && aiResponse.available) {
+      explanation = aiResponse.summary;
+    } else if (indicators.length > 0) {
+      explanation = `Flagged with ${indicators.length} threat indicators. Sender analysis: ${senderAnalysis?.is_spoofed ? "Spoofed sender address" : "Standard headers"}.`;
+    } else {
+      explanation = "Standard email: no deceptive impersonation or phishing patterns identified.";
+    }
+
+    const recommendations = finalScore >= 40 ? [
+      "Do not click any links or download attached files.",
+      "Do not reply with passwords, OTPs, or financial information.",
+      "Verify the sender's authentic domain directly via official channels."
+    ] : [
+      "Exercise standard caution before opening external attachments."
+    ];
 
     let scanRecord = null;
     const effectiveUserId = authUser?.id || null;
@@ -200,9 +125,9 @@ serve(async (req) => {
           normalized_message_fingerprint: fingerprint,
           sender_address: sender,
           subject_redacted: subjectRedacted,
-          risk_score: score,
-          risk_level: riskLevel,
-          detection_method: "rules",
+          risk_score: finalScore,
+          risk_level: dbRiskLevel,
+          detection_method: method,
           indicators,
           explanation,
           recommended_actions: recommendations,
@@ -214,22 +139,22 @@ serve(async (req) => {
       scanRecord = savedRecord;
 
       // Trigger notification if high or critical risk and user is authenticated
-      if (riskLevel === "high" || riskLevel === "critical") {
+      if (dbRiskLevel === "high" || dbRiskLevel === "critical") {
         const { data: prefs } = await supabase
           .from("notification_preferences")
           .select("recipient_email, recipient_verified, critical_risk_alerts, suspicious_email_alerts")
           .eq("user_id", effectiveUserId)
           .maybeSingle();
 
-        const shouldSend = (riskLevel === "critical" && prefs?.critical_risk_alerts) ||
-                           (riskLevel === "high" && prefs?.suspicious_email_alerts);
+        const shouldSend = (dbRiskLevel === "critical" && prefs?.critical_risk_alerts) ||
+                           (dbRiskLevel === "high" && prefs?.suspicious_email_alerts);
 
         if (shouldSend && prefs?.recipient_email && prefs?.recipient_verified) {
           const template = EmailTemplates.highRiskAlert({
             sender,
             subject: subjectRedacted,
-            riskScore: score,
-            riskLevel,
+            riskScore: finalScore,
+            riskLevel: dbRiskLevel,
             explanation,
             indicators,
             recommendations,
@@ -241,8 +166,8 @@ serve(async (req) => {
             to: prefs.recipient_email,
             subject: template.subject,
             html: template.html,
-            notificationType: `email_alert_${riskLevel}`,
-            deduplicationKey: `scan_alert_${fingerprint}_${riskLevel}`,
+            notificationType: `email_alert_${dbRiskLevel}`,
+            deduplicationKey: `scan_alert_${fingerprint}_${dbRiskLevel}`,
             providerMessageId: msgId
           });
         }
@@ -253,11 +178,16 @@ serve(async (req) => {
       success: true,
       scan: scanRecord || {
         provider_message_id: msgId,
-        risk_score: score,
-        risk_level: riskLevel,
+        risk_score: finalScore,
+        confidence,
+        classification,
+        risk_level: dbRiskLevel,
+        detection_method: method,
         explanation,
         indicators,
-        recommended_actions: recommendations
+        sender_analysis: senderAnalysis,
+        recommended_actions: recommendations,
+        limitations
       }
     }), {
       status: 200,

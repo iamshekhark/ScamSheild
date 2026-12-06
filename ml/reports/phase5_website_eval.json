@@ -1,0 +1,181 @@
+{
+  "manifest": {
+    "task": "website_content",
+    "dataset_version": "5.0.0-alpha",
+    "created_at": "2026-11-26T10:20:46.299690+00:00",
+    "grouping_strategy": "public_suffix_list_registrable_domain",
+    "splits": {
+      "train": {
+        "count": 20,
+        "classes": {
+          "legitimate": 13,
+          "phishing": 6,
+          "scam": 1
+        }
+      },
+      "validation": {
+        "count": 6,
+        "classes": {
+          "scam": 2,
+          "phishing": 2,
+          "legitimate": 2
+        }
+      },
+      "test": {
+        "count": 6,
+        "classes": {
+          "legitimate": 3,
+          "scam": 2,
+          "phishing": 1
+        }
+      }
+    },
+    "zero_domain_leakage": true
+  },
+  "candidates": [
+    {
+      "name": "Hybrid_TFIDF_Structured_LR",
+      "train_seconds": 0.028,
+      "val_metrics": {
+        "accuracy": 0.8333,
+        "macro_f1": 0.8222,
+        "val_fpr": 0.0
+      }
+    },
+    {
+      "name": "Hybrid_TFIDF_Structured_LinearSVM",
+      "train_seconds": 0.004,
+      "val_metrics": {
+        "accuracy": 0.6667,
+        "macro_f1": 0.5556,
+        "val_fpr": 0.0
+      }
+    },
+    {
+      "name": "Structured_RandomForest",
+      "train_seconds": 0.1139,
+      "val_metrics": {
+        "accuracy": 0.6667,
+        "macro_f1": 0.5556,
+        "val_fpr": 0.0
+      }
+    },
+    {
+      "name": "Structured_HistGradientBoosting",
+      "train_seconds": 0.0549,
+      "val_metrics": {
+        "accuracy": 0.3333,
+        "macro_f1": 0.1667,
+        "val_fpr": 0.0
+      }
+    }
+  ],
+  "selected": "Hybrid_TFIDF_Structured_LR",
+  "calibration_method": "none",
+  "test_metrics": {
+    "accuracy": 0.6667,
+    "macro_precision": 0.4167,
+    "macro_recall": 0.6667,
+    "macro_f1": 0.5079,
+    "roc_auc": 1.0,
+    "pr_auc": 1.0,
+    "fpr": 0.0,
+    "fpr_95_ucb": 0.5615,
+    "fp_numerator": 0,
+    "fp_denominator": 3,
+    "fnr": 0.3333,
+    "latency_ms_per_sample": 0.3752,
+    "model_size_mb": 0.0102,
+    "confusion_matrix": {
+      "labels": [
+        "legitimate",
+        "phishing",
+        "scam"
+      ],
+      "matrix": [
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0
+        ]
+      ]
+    },
+    "calibration": {
+      "brier_score": 0.4259,
+      "ece": 0.2468,
+      "nll": 0.6679,
+      "reliability_bins": [
+        {
+          "bin": "0.6-0.7",
+          "count": 1,
+          "avg_confidence": 0.641,
+          "empirical_accuracy": 0.0,
+          "gap": 0.641
+        },
+        {
+          "bin": "0.7-0.8",
+          "count": 1,
+          "avg_confidence": 0.7813,
+          "empirical_accuracy": 0.0,
+          "gap": 0.7813
+        },
+        {
+          "bin": "0.9-1.0",
+          "count": 4,
+          "avg_confidence": 0.9855,
+          "empirical_accuracy": 1.0,
+          "gap": 0.0145
+        }
+      ]
+    }
+  },
+  "artifact": {
+    "model_version": "website-content-model-v1.0.0",
+    "task": "website_content",
+    "model_type": "Hybrid_TFIDF_Structured_LR",
+    "artifact_path": "artifacts/website_model_website-content-model-v1.0.0.joblib",
+    "artifact_sha256": "faa3a6579059ed6d89307508663fc296ba18068689ff66b13945d02443fec5f7",
+    "artifact_size_bytes": 10742,
+    "dataset_version": "5.0.0-alpha",
+    "preprocessing_version": "website-prep-v1.0.0",
+    "training_config": {
+      "seed": 42,
+      "train": 20,
+      "val": 6,
+      "test": 6
+    },
+    "metrics": {
+      "accuracy": 0.8333,
+      "macro_f1": 0.8222,
+      "val_fpr": 0.0
+    },
+    "calibration": {
+      "method": "none",
+      "temperature": 1.0,
+      "uncertainty_threshold": 0.55,
+      "calibrated": false
+    },
+    "dependencies": {
+      "python_version": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+      "python_version_tuple": [
+        3,
+        14,
+        6
+      ],
+      "sklearn_version": "1.9.1",
+      "joblib_version": "1.6.0"
+    },
+    "trained_at": "2026-11-26T10:20:46.652175+00:00",
+    "production_active": false
+  }
+}

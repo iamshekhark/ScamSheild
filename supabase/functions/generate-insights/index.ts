@@ -2,6 +2,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, handleCors } from "../_shared/cors.ts";
+import { generateAiInsights, type AiInsightsRequest } from "../_shared/aiInsightsEngine.ts";
+import { reviewShadowObservationWithGemini, type ShadowObservationInput } from "../_shared/shadowAiReviewer.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -13,7 +15,7 @@ serve(async (req) => {
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Missing authorization header" }), {
+      return new Response(JSON.stringify({ error_code: "AUTH_REQUIRED", error: "Missing authorization header" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
@@ -24,10 +26,167 @@ serve(async (req) => {
     const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
 
     if (authErr || !user) {
-      return new Response(JSON.stringify({ error: "Invalid session token" }), {
+      return new Response(JSON.stringify({ error_code: "AUTH_REQUIRED", error: "Invalid session token" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
+    }
+
+    // Phase 7: On-demand Gemini AI Insights explanation mode (leaves weekly_summary GET/POST untouched)
+    if (req.method === "POST") {
+      let body: Record<string, unknown> | null = null;
+      try {
+        const rawText = await req.text();
+        body = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        return new Response(JSON.stringify({ error: "Invalid JSON request body" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      if (body && body.action === "explain_detection") {
+        const aiResult = await generateAiInsights(body as unknown as AiInsightsRequest, user.id);
+        const status =
+          aiResult.error_code === "INVALID_REQUEST" || aiResult.error_code === "OVERSIZED_INPUT"
+            ? 400
+            : aiResult.error_code === "RATE_LIMITED"
+            ? 429
+            : 200;
+
+        return new Response(JSON.stringify(aiResult), {
+          status,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      if (body && body.action === "review_shadow_observation") {
+        const obsInput = (body.observation || {}) as ShadowObservationInput;
+        const obsId = typeof body.observation_id === "string" ? body.observation_id.trim() : obsInput.observation_id;
+        if (!obsId) {
+          return new Response(JSON.stringify({ error_code: "INVALID_REQUEST", error: "Missing observation_id" }), {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" }
+          });
+        }
+
+        // Verify observation exists and belongs to the authenticated user
+        const { data: dbObs, error: dbObsErr } = await supabase
+          .from("shadow_observations")
+          .select(
+            "observation_id, user_id, privacy_safe_url, registrable_domain, production_verdict, production_score, deterministic_rule_ids, reputation_output, url_model_output, website_v1_1_output, website_v1_2_output, disagreement_category, inspection_completeness, page_extraction_status, html_dom_extraction_status, redirect_count, evidence_provenance"
+          )
+          .eq("observation_id", obsId)
+          .maybeSingle();
+
+        if (dbObsErr) {
+          return new Response(JSON.stringify({ error_code: "INTERNAL_ERROR", error: "Failed to query shadow observation" }), {
+            status: 500,
+            headers: { ...corsHeaders, "Content-Type": "application/json" }
+          });
+        }
+        if (!dbObs) {
+          return new Response(JSON.stringify({ error_code: "OBSERVATION_NOT_FOUND", error: "Shadow observation not found" }), {
+            status: 404,
+            headers: { ...corsHeaders, "Content-Type": "application/json" }
+          });
+        }
+        if (dbObs.user_id !== user.id) {
+          return new Response(JSON.stringify({ error_code: "OBSERVATION_ACCESS_DENIED", error: "Unauthorized access to observation" }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json" }
+          });
+        }
+
+        const mergedObs: ShadowObservationInput = {
+          ...dbObs,
+          extracted_text_indicators: Array.isArray(obsInput.extracted_text_indicators)
+            ? obsInput.extracted_text_indicators
+            : undefined,
+          html_dom_evidence: obsInput.html_dom_evidence,
+        };
+
+        const stageBOnly = Boolean(body.stage_b_only);
+        const existingStageA = body.existing_stage_a && typeof body.existing_stage_a === "object"
+          ? body.existing_stage_a
+          : null;
+
+        const aiReview = await reviewShadowObservationWithGemini(mergedObs, user.id, {
+          stageBOnly,
+          existingStageA,
+        });
+
+        // Store advisory review in shadow_ai_reviews only when Stage A succeeded (never touches shadow_review_labels)
+        let dbSaved = false;
+        let dbErrorCode: string | undefined;
+        if (aiReview.stage_a_ok && aiReview.review?.independent_assessment) {
+          const stageA = aiReview.review.independent_assessment;
+          const stageB = aiReview.review.model_comparison;
+          const { error: dbUpsertErr } = await supabase.from("shadow_ai_reviews").upsert(
+            {
+              observation_id: obsId,
+              user_id: user.id,
+              review_version: aiReview.review.review_version,
+              gemini_model: aiReview.gemini_model,
+              independent_category: stageA.category,
+              comparison_outcome: stageB?.outcome || "UNCERTAIN",
+              potential_error_type: stageB?.potential_error_type || "UNKNOWN",
+              ai_certainty: stageA.certainty,
+              evidence_summary: stageA.summary,
+              comparison_explanation: stageB?.explanation || aiReview.error_message || "Stage B comparison incomplete.",
+              supporting_evidence: stageA.supporting_evidence,
+              contradicting_evidence: stageA.contradicting_evidence,
+              missing_evidence: stageA.missing_evidence,
+              limitations: stageA.limitations,
+              possible_model_weaknesses: stageB?.possible_model_weaknesses || [],
+              recommended_follow_up: stageB?.recommended_follow_up || [],
+              reviewer_note: aiReview.review.reviewer_note,
+              review_status: aiReview.ok ? "advisory_completed" : "fallback_used",
+              reviewed_at: aiReview.reviewed_at,
+            },
+            { onConflict: "observation_id,user_id" }
+          );
+          if (dbUpsertErr) {
+            dbErrorCode = "DATABASE_INSERT_FAILED";
+          } else {
+            dbSaved = true;
+          }
+        }
+
+        console.info(
+          JSON.stringify({
+            event: "shadow_ai_review",
+            observation_id: obsId,
+            gemini_model: aiReview.gemini_model,
+            review_status: aiReview.review_status,
+            stage_a_ok: aiReview.stage_a_ok,
+            stage_b_ok: aiReview.stage_b_ok,
+            error_code: aiReview.error_code || null,
+            db_saved: dbSaved,
+            db_error_code: dbErrorCode || null,
+            duration_ms: aiReview.diagnostics?.duration_ms ?? null,
+          })
+        );
+
+        const status =
+          aiReview.error_code === "INVALID_REQUEST" || aiReview.error_code === "OVERSIZED_INPUT"
+            ? 400
+            : aiReview.error_code === "RATE_LIMITED" || aiReview.error_code === "OBSERVATION_RATE_LIMITED"
+            ? 429
+            : 200;
+
+        return new Response(
+          JSON.stringify({
+            ...aiReview,
+            db_saved: dbSaved,
+            ...(dbErrorCode ? { db_error_code: dbErrorCode } : {}),
+          }),
+          {
+            status,
+            headers: { ...corsHeaders, "Content-Type": "application/json" }
+          }
+        );
+      }
     }
 
     // Retrieve user scans from past 30 days

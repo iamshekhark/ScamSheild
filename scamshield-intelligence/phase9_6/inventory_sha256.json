@@ -1,0 +1,471 @@
+{
+  "generated_at": "2026-12-04T10:38:19Z",
+  "file_count": 93,
+  "files": [
+    {
+      "path": "scamshield-intelligence/legitimate/developer_and_documentation_sites.csv",
+      "bytes": 5745,
+      "sha256": "ebcd4847d654c6beb07a17f2a6709a664d6039e243461d524627b57fbbf53ea8"
+    },
+    {
+      "path": "scamshield-intelligence/legitimate/ecommerce_and_marketplace_sites.csv",
+      "bytes": 3048,
+      "sha256": "79cab59572589c4cafcb2962a83f67f823a8512de183ef224bcca7e9c58dccb8"
+    },
+    {
+      "path": "scamshield-intelligence/legitimate/government_and_education_sites.csv",
+      "bytes": 7331,
+      "sha256": "b6168ac7173aac9233474fba6328b93ea6c2f4a613d05daa493a0f368a1668f6"
+    },
+    {
+      "path": "scamshield-intelligence/legitimate/legitimate_checkout_and_payment.csv",
+      "bytes": 5627,
+      "sha256": "33d0c528247bc25a8fa01787d0accdd6228cf6bc659293f529acd231672aae6d"
+    },
+    {
+      "path": "scamshield-intelligence/legitimate/legitimate_domains.csv",
+      "bytes": 1980231,
+      "sha256": "bfcf46d835ef5bc81bcc1b42323c1718208724a2f4dadea659e365fbcd9e2a8c"
+    },
+    {
+      "path": "scamshield-intelligence/legitimate/legitimate_support_sites.csv",
+      "bytes": 2409,
+      "sha256": "77232cdddd662d63c414350080bb8d3a66abecb72ff5b7b3659721bf04a9cf7b"
+    },
+    {
+      "path": "scamshield-intelligence/legitimate/legitimate_urls.csv",
+      "bytes": 2015755,
+      "sha256": "50d351cbe5a045fff70563c30ed708598fdabcdbb60296e9ff43cf3d7437dd8c"
+    },
+    {
+      "path": "scamshield-intelligence/legitimate/official_login_and_oauth.csv",
+      "bytes": 7956,
+      "sha256": "ada6a3b55cf48c0b8ab4f84a98a6773c3a85ea997bbd5bc5aff289d591c0ea46"
+    },
+    {
+      "path": "scamshield-intelligence/legitimate/verified_subdomains.csv",
+      "bytes": 30118,
+      "sha256": "15f2829c2827879ddcc9eb5bf83e7229776148c9ad92150010e102c4264a083a"
+    },
+    {
+      "path": "scamshield-intelligence/malicious/brand_impersonation.csv",
+      "bytes": 2132,
+      "sha256": "ccfcb3b3ee8b5a2d57dc74e5faccb67f94f44c8dd1d7ec28ecda556ac526ce82"
+    },
+    {
+      "path": "scamshield-intelligence/malicious/credential_harvesting_fixtures.csv",
+      "bytes": 1042,
+      "sha256": "2e231a317aae025cdc1ab38d4b3db3291cce36c7cdf4518b3964df23dc6f5feb"
+    },
+    {
+      "path": "scamshield-intelligence/malicious/verified_malware_urls.csv",
+      "bytes": 243,
+      "sha256": "7a555493bf48a51f4212dbefa923c03e3ab1a055a8880b7e3222d81316e19848"
+    },
+    {
+      "path": "scamshield-intelligence/malicious/verified_phishing_urls.csv",
+      "bytes": 2495286,
+      "sha256": "28fedacf9342beaa87952d514ab8cae5ad8261ffd9fcea0ea9c6eeecf49c5867"
+    },
+    {
+      "path": "scamshield-intelligence/quality/conflicting_labels.csv",
+      "bytes": 13934,
+      "sha256": "e8152555f214bd92d7704ab5abccc02549111a900fa579eea15ae527dfba7d71"
+    },
+    {
+      "path": "scamshield-intelligence/quality/dataset_manifest.json",
+      "bytes": 1709,
+      "sha256": "524e98b1bac793ff14f912dc49cb7aa78e24d76fe02e97ea267d1863007ea045"
+    },
+    {
+      "path": "scamshield-intelligence/quality/dataset_sources.csv",
+      "bytes": 761,
+      "sha256": "da9af4c6b4ea54da828eb2d2ffad1cb99fe396ffb4ca92e04ad49657765fe422"
+    },
+    {
+      "path": "scamshield-intelligence/quality/duplicate_records.csv",
+      "bytes": 2265,
+      "sha256": "b5c7bee994f3cc513bad9ac31a2b2ccae9ab2cfa29d526cff9c52d052187fe50"
+    },
+    {
+      "path": "scamshield-intelligence/quality/unverified_domains.csv",
+      "bytes": 8028,
+      "sha256": "d435daf1828cbc584c1e1decc96ff0430394fb00c1bd7dc50025934d5860c148"
+    },
+    {
+      "path": "scamshield-intelligence/shared_hosting/new_independent_paas_eval.csv",
+      "bytes": 6152,
+      "sha256": "9c9df43e78aa16da768955ed17fae5120c5284928726ef7182a8a8f286ba1f0a"
+    },
+    {
+      "path": "scamshield-intelligence/shared_hosting/shared_hosting_dataset.csv",
+      "bytes": 16204,
+      "sha256": "b8a51b8160e1d18650e8820a7d4db95513b030baf07824ee391b5bdca5faae0a"
+    },
+    {
+      "path": "scamshield-intelligence/fixtures/phase9_2_shared_hosting_fixtures.csv",
+      "bytes": 2763,
+      "sha256": "fe17cd3af4b21433bb0e08d8b15d33092d068cee7e8b7c99c42dfcf904a6ae90"
+    },
+    {
+      "path": "scamshield-intelligence/reports/dataset_quality_report.md",
+      "bytes": 475,
+      "sha256": "c453474937a57e2b9b8cf3ad28ddb04a534e084175a6c816ef8fc8f2f47b0b84"
+    },
+    {
+      "path": "scamshield-intelligence/reports/false_positive_analysis.md",
+      "bytes": 438,
+      "sha256": "c46be3d89347f2ff85ccdceed349d3a578a5bd7458617694c94c304e4b8a2f87"
+    },
+    {
+      "path": "scamshield-intelligence/reports/source_reliability_report.md",
+      "bytes": 991,
+      "sha256": "eeec77ff3c7fcd27c33e73308be72ea788468bcfaf75df3fc720c1f1150d52e9"
+    },
+    {
+      "path": "ml/artifacts/email_model_email-model-v1.0.0.joblib",
+      "bytes": 259796,
+      "sha256": "8983c41e9423f5c04d02ec9d859ccb6d57ef04dc9b49f1f168074863de3fabbb"
+    },
+    {
+      "path": "ml/artifacts/email_model_email-model-v2.0.0.joblib",
+      "bytes": 272033,
+      "sha256": "16d716aaec695cbaa487f5d47ad5f8d321e3e3455566bce29c7b9420ba6fb9f1"
+    },
+    {
+      "path": "ml/artifacts/email_model_latest.joblib",
+      "bytes": 259796,
+      "sha256": "8983c41e9423f5c04d02ec9d859ccb6d57ef04dc9b49f1f168074863de3fabbb"
+    },
+    {
+      "path": "ml/artifacts/message_model_message-model-v1.0.0.joblib",
+      "bytes": 298875,
+      "sha256": "846a0863595df2862774f5d484b123b3859bd78084586989444dd2a28b67d720"
+    },
+    {
+      "path": "ml/artifacts/ocr_model_ocr-scam-model-v1.0.0.joblib",
+      "bytes": 32756,
+      "sha256": "ae24da09a6ff2a0a5aaccf97a8a81bd03cce1bd6a39aa0d760bb0a94ea1bdc34"
+    },
+    {
+      "path": "ml/artifacts/registry.json",
+      "bytes": 13861,
+      "sha256": "ad2b20bd607ba9f70cc2fc0f4520889849fc90036981c7eb8d3a581a67d37171"
+    },
+    {
+      "path": "ml/artifacts/url_model_latest.joblib",
+      "bytes": 266351,
+      "sha256": "83dce4e63588ee5e08baf0c8ec0972d17fe0dd446dbd8a0c65d5ac88c4c82079"
+    },
+    {
+      "path": "ml/artifacts/url_model_url-model-v1.0.0.joblib",
+      "bytes": 266351,
+      "sha256": "83dce4e63588ee5e08baf0c8ec0972d17fe0dd446dbd8a0c65d5ac88c4c82079"
+    },
+    {
+      "path": "ml/artifacts/url_model_url-model-v2.0.0.joblib",
+      "bytes": 163904,
+      "sha256": "1cfdf976ab6e9cd49ecfccdf93fa22433f9c2020b7ca6f9e37a90b8eb94be837"
+    },
+    {
+      "path": "ml/artifacts/url_model_url-model-v3.0.0-shadow.joblib",
+      "bytes": 150011,
+      "sha256": "dcec3b96bad23b987f9cb50657637b84c3378416ccf3f6cb2552609d1182bbdd"
+    },
+    {
+      "path": "ml/artifacts/url_model_url-model-v3.1.0-shadow.joblib",
+      "bytes": 150171,
+      "sha256": "37c27791461065b02b058fbce472c565d30cbd80bcd02bd78f7062da638b019c"
+    },
+    {
+      "path": "ml/artifacts/url_model_url-model-v3.2.0-shadow.joblib",
+      "bytes": 150171,
+      "sha256": "2d42a4d130bcb575e46f9eaefff127910976a81b1c78a8749a043e4c2a242a35"
+    },
+    {
+      "path": "ml/artifacts/website_model_website-content-model-v1.0.0.joblib",
+      "bytes": 10742,
+      "sha256": "faa3a6579059ed6d89307508663fc296ba18068689ff66b13945d02443fec5f7"
+    },
+    {
+      "path": "ml/artifacts/website_model_website-content-model-v1.1.0.joblib",
+      "bytes": 126471,
+      "sha256": "29d922b17bb0233eaf0abaa86701245ad7727750577d069da9ced7e46c67a39a"
+    },
+    {
+      "path": "ml/artifacts/website_model_website-content-model-v1.2.0.joblib",
+      "bytes": 196454,
+      "sha256": "16e7f4b91044e91b4d8b1ae9103c90a075bcc288f88c68d8bcd630c112d8d6dd"
+    },
+    {
+      "path": "ml/reports/phase9_1_audit_data.json",
+      "bytes": 4803,
+      "sha256": "a9bf4aadccdfbce7242d3e3f25d4903a5bcd72f6eee9bcc823ca73d5d6f56f7f"
+    },
+    {
+      "path": "ml/reports/phase9_2_eval_metrics.json",
+      "bytes": 3741,
+      "sha256": "5d150f75e1d7330d682a631f1460314ea6d433b66708c33c59e0f15cc58701fd"
+    },
+    {
+      "path": "ml/reports/phase9_3_audit_17.json",
+      "bytes": 5747,
+      "sha256": "c50e277b3ec0bc66ad76ce5f1afd83467d05fa449c3df7d0febaf4a9a937738e"
+    },
+    {
+      "path": "ml/reports/phase9_3_eval_metrics.json",
+      "bytes": 5222,
+      "sha256": "6514d819568289a756d7c46353f91508db35395fb14af70d3bd47aaee6c290a9"
+    },
+    {
+      "path": "ml/reports/phase9_4_audit_data.json",
+      "bytes": 10082,
+      "sha256": "a1eeb31bb694d42a32588b039e57572583e5c76e9d63a6528b3707cd8d3dc014"
+    },
+    {
+      "path": "ml/reports/phase9_eval_metrics.json",
+      "bytes": 21674,
+      "sha256": "b188683fcaadccd4d4783ec02b3e9b6af98c93ad4af5d81ce1efb55bf6764986"
+    },
+    {
+      "path": "ml/phase9/__init__.py",
+      "bytes": 86,
+      "sha256": "81f5466a9f15b8f1ad79f24b7640610308e2843059095b0d9c0eb5518fa4a533"
+    },
+    {
+      "path": "ml/phase9/audit_phase9_1.py",
+      "bytes": 9412,
+      "sha256": "433c338c056a8bca47a16c7310517488ef6adaf44a6b834f4a5ee4d874358969"
+    },
+    {
+      "path": "ml/phase9/audit_phase9_4.py",
+      "bytes": 9996,
+      "sha256": "ca85f0702fc1492dab49510e8b64a1feaee0990a8515771d5703a452f903ee5c"
+    },
+    {
+      "path": "ml/phase9/audit_shared_hosting_phase9_3.py",
+      "bytes": 3001,
+      "sha256": "2a1424394bb5724353249b9204f76fdf8542b3f949266d96edd67f9848026cf1"
+    },
+    {
+      "path": "ml/phase9/build_intelligence_dataset.py",
+      "bytes": 33015,
+      "sha256": "a42cdeaac3e7a9d2b187117e208e23eeccc401b86f0217009e8ee5acaf0cfebc"
+    },
+    {
+      "path": "ml/phase9/build_shared_hosting_dataset.py",
+      "bytes": 11192,
+      "sha256": "5bb6cf8adf0d2702ad637e979edca73045edca96a9d2fa482a475aa05bbd689b"
+    },
+    {
+      "path": "ml/phase9/evidence_fusion.py",
+      "bytes": 5208,
+      "sha256": "d9580cf935c211116428de4c153818df2cd2881370abd172ebe81a782b39e5f2"
+    },
+    {
+      "path": "ml/phase9/features.py",
+      "bytes": 3560,
+      "sha256": "b3fe0b566bfbcd309d0b8882b79824d33b50727aaaf24dd47fb137dd9c7dc6bd"
+    },
+    {
+      "path": "ml/phase9/features_v3_1.py",
+      "bytes": 4348,
+      "sha256": "b591002b5629d9cda09b30bb61fd46af4c3133e4e98cac9a2a1002132637f4f0"
+    },
+    {
+      "path": "ml/phase9/features_v3_2.py",
+      "bytes": 2919,
+      "sha256": "365278f331cc4d6ea3d6b71d712a03f44013f3d3bddfa5fa8a65a1b1c3e28c44"
+    },
+    {
+      "path": "ml/phase9/train_and_evaluate_phase9.py",
+      "bytes": 16236,
+      "sha256": "327408c92eaf5dbb5b99bf86002883457dcf8989e45fcdcd58b45ce3df697d5d"
+    },
+    {
+      "path": "ml/phase9/train_phase9_2.py",
+      "bytes": 8878,
+      "sha256": "faf3a542c328848184c83fb76d9fe294df45ec84100fa14630311b7e2b8deed7"
+    },
+    {
+      "path": "ml/phase9/train_phase9_3.py",
+      "bytes": 8747,
+      "sha256": "1b203db28ef52c6ad38c0259cf6ce181555ff7eceee7d0e73afc4720adeede6d"
+    },
+    {
+      "path": "PHASE9_1_CALIBRATION_AUDIT.md",
+      "bytes": 1137,
+      "sha256": "c481962c13373479e538ca0c6cd21aead03a2b2d64723ef66128b83f1962f260"
+    },
+    {
+      "path": "PHASE9_1_DOMAIN_INDEPENDENCE_AUDIT.md",
+      "bytes": 1386,
+      "sha256": "447de3414429d5e37089bbff680b9930df22f190a8f90a8c8b78351e2f6170ad"
+    },
+    {
+      "path": "PHASE9_1_FALSE_NEGATIVE_ANALYSIS.md",
+      "bytes": 1915,
+      "sha256": "2863107c24fe48931c6c68434abe2c87f5e1e7b4cea01d8949576d1b642cb504"
+    },
+    {
+      "path": "PHASE9_1_FINAL_ASSESSMENT.md",
+      "bytes": 1860,
+      "sha256": "5555b0ec6806383e788d840b5cb1c5c6aa054b12e773c49096c18a64106cabb1"
+    },
+    {
+      "path": "PHASE9_1_INDEPENDENT_VALIDATION.md",
+      "bytes": 1200,
+      "sha256": "176a9acf83c4b768b7df148d22f21b0e86a34fb90a64408924dd5ff1b5d754f4"
+    },
+    {
+      "path": "PHASE9_1_LABEL_QUALITY_AUDIT.md",
+      "bytes": 1390,
+      "sha256": "f22de4251ab8c03b8c65d7ba968076d9462ee652907cdbc6f9673feba9f92899"
+    },
+    {
+      "path": "PHASE9_2_FALSE_NEGATIVE_ROOT_CAUSE.md",
+      "bytes": 1831,
+      "sha256": "a8c3c1f0c485fc72e4c8541f2c403f93736247aae09544b5438b2c05aacb0aff"
+    },
+    {
+      "path": "PHASE9_2_FEATURE_IMPROVEMENT_REPORT.md",
+      "bytes": 1591,
+      "sha256": "0857b08c03b6592a4927036c73ff9f6a8f761fc3ac2d0db74696790c609d936a"
+    },
+    {
+      "path": "PHASE9_2_FINAL_ASSESSMENT.md",
+      "bytes": 1537,
+      "sha256": "c4c4783fd725485fde9bd8138d219159155649426267a484204936696f42cd11"
+    },
+    {
+      "path": "PHASE9_2_HARD_NEGATIVE_DATASET.md",
+      "bytes": 1248,
+      "sha256": "f3eadfdcd3dd3c163d54151c302627c8bbde4c41c399ae8f67bcc4474c27cdb9"
+    },
+    {
+      "path": "PHASE9_2_MODEL_COMPARISON.md",
+      "bytes": 1722,
+      "sha256": "7d4bb1b7d33720c089f0030eb23873097186534a128ab2f684759335ed9ebd5c"
+    },
+    {
+      "path": "PHASE9_2_REGRESSION_REPORT.md",
+      "bytes": 943,
+      "sha256": "d82032e657b16e6b176507e2a97e5d69f17629597c6d0c99b67bb7ae1ccdbc16"
+    },
+    {
+      "path": "PHASE9_3_DATASET_CORRECTION_REPORT.md",
+      "bytes": 943,
+      "sha256": "c0fc5acb1fc206c93c7351784958899faa2a7e36c7c8104c8a57ecbe79c22032"
+    },
+    {
+      "path": "PHASE9_3_EVIDENCE_FUSION_REPORT.md",
+      "bytes": 920,
+      "sha256": "e464a764e75503d8cb26641831dba88d129a289bc7785be61b48cf0069170e4f"
+    },
+    {
+      "path": "PHASE9_3_FEATURE_ANALYSIS.md",
+      "bytes": 748,
+      "sha256": "e4c4eb168e925f204da92f9b5a45be871436a43d27cc67ce57883d04baa362c2"
+    },
+    {
+      "path": "PHASE9_3_FINAL_ASSESSMENT.md",
+      "bytes": 1454,
+      "sha256": "f704b4d447b00e955460ad5323f2868a352f27889995a595b76449cf48066384"
+    },
+    {
+      "path": "PHASE9_3_MODEL_COMPARISON.md",
+      "bytes": 1361,
+      "sha256": "6b2adfcdcce67c69a4a88f5a73f8ec8f2d859289f01feecd5d3afd34af0d1f97"
+    },
+    {
+      "path": "PHASE9_3_REGRESSION_REPORT.md",
+      "bytes": 877,
+      "sha256": "12b7c6ba2586832adb22dd4dcff2697607835118aff187722a20fe4dd6306671"
+    },
+    {
+      "path": "PHASE9_3_SHARED_HOSTING_AUDIT.md",
+      "bytes": 890,
+      "sha256": "76a97a613dd7dc6680c607fbdc417d4a640c1dcfaad3479b097ad113fe0f3ee1"
+    },
+    {
+      "path": "PHASE9_4_FALSE_NEGATIVE_REVIEW.md",
+      "bytes": 1203,
+      "sha256": "f0ca9da5a64455bcd3dc94c71a4e65455d499470b034cec24eac31567878bdd7"
+    },
+    {
+      "path": "PHASE9_4_FINAL_ASSESSMENT.md",
+      "bytes": 1001,
+      "sha256": "0c07d93d20e5a6716d87cc492c601c9d0b2cbdb268e1f17b6c92ba86318d75c2"
+    },
+    {
+      "path": "PHASE9_4_LEGITIMATE_DATASET_EXPANSION.md",
+      "bytes": 622,
+      "sha256": "520579b47b5827a67acf85b89ef5be633a97f21066e51e85ef7281eff892f404"
+    },
+    {
+      "path": "PHASE9_4_PAAS_INDEPENDENT_VALIDATION.md",
+      "bytes": 1091,
+      "sha256": "bfbac31bc388f050615d87843298448bbe8e9673c5cb83478f384fdc496f51a7"
+    },
+    {
+      "path": "PHASE9_4_PROVIDER_BIAS_REPORT.md",
+      "bytes": 1211,
+      "sha256": "6a87d4372c7ea6af243c5e7af66a90d849873f06490a78cd8b39f7ecbb966215"
+    },
+    {
+      "path": "PHASE9_4_RUNTIME_SHADOW_AUDIT.md",
+      "bytes": 875,
+      "sha256": "5ec3126f5f2f89fe0531bd22956f56c26d03b3c50d8d954bae8f5e41ac6bcd3e"
+    },
+    {
+      "path": "PHASE9_4_STATISTICAL_VALIDATION.md",
+      "bytes": 886,
+      "sha256": "46e78ec083740eca915f56cad3242f2e917d58677473d0311debbbde4eb9028a"
+    },
+    {
+      "path": "PHASE9_5_DATASET_PROVENANCE_AUDIT.md",
+      "bytes": 2350,
+      "sha256": "3d0a22983e21093c022d8b845389b2c1b607fa37ec42026979fd5bb183fdf812"
+    },
+    {
+      "path": "PHASE9_5_FALSE_NEGATIVE_INVESTIGATION.md",
+      "bytes": 1834,
+      "sha256": "9a61b842393cd4de866f654251b505a7055d5774ff64a1f24d2b308eab06ab99"
+    },
+    {
+      "path": "PHASE9_5_FINAL_ASSESSMENT.md",
+      "bytes": 1385,
+      "sha256": "c6d121523c33cb831f7699434926c88a89f8c981edbdf30088e231e3aefde806"
+    },
+    {
+      "path": "PHASE9_5_PROVIDER_NEUTRALITY_AUDIT.md",
+      "bytes": 1312,
+      "sha256": "5acec7d0953ebd210fa92490b4bc018d8fbd7b5dadadbc03b4d9b1005c191bd9"
+    },
+    {
+      "path": "PHASE9_5_RUNTIME_ISOLATION_AUDIT.md",
+      "bytes": 1256,
+      "sha256": "2cd4a4fa4520d5b54bc13d9ade86d2a70637811d4ce62cb5d39fa09b44fbf606"
+    },
+    {
+      "path": "PHASE9_5_SPLIT_LEAKAGE_AUDIT.md",
+      "bytes": 1990,
+      "sha256": "5d4427563d1ed40aaf8512018fa34b3923575b1dc44fa1b7058548ec1055d72c"
+    },
+    {
+      "path": "PHASE9_5_STATISTICAL_RECALCULATION.md",
+      "bytes": 1325,
+      "sha256": "c527504a778fbbded9acef808c755236e2621d9b7ab87167d85863da30b13ac3"
+    },
+    {
+      "path": "PHASE9_BASELINE_AUDIT.md",
+      "bytes": 6809,
+      "sha256": "189fd6e0f0e9b4ea0fc46aaf51f5d9075ac26408e522b15b1fce03d65aac3e85"
+    },
+    {
+      "path": "PHASE9_FINAL_ASSESSMENT.md",
+      "bytes": 2131,
+      "sha256": "8e83976789f3c40c8b26fb4a0e2d016ba989b292e8e8dbd5d04dd607dbfed8cb"
+    }
+  ]
+}

@@ -1,16 +1,34 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "../lib/supabase";
+import { supabase, localMockClient, isLiveSupabaseConfigured, withTimeout, DATA_TIMEOUT_MS, EDGE_FUNCTION_TIMEOUT_MS } from "../lib/supabase";
 import type { ConnectedEmailAccount } from "../lib/supabase";
+import { initiateEmailOAuth, completeEmailOAuth, extractEdgeFunctionError, OAuthInitiationError, sanitizeOAuthDiagnostic } from "../lib/oauthHelper";
 
 interface EmailConnectionsProps {
   userId: string;
   onRefreshScans?: () => void;
+  cachedAccounts?: ConnectedEmailAccount[];
+  accountsLoaded?: boolean;
+  onAccountsUpdated?: (accounts: ConnectedEmailAccount[]) => void;
 }
 
-export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRefreshScans }) => {
-  const [accounts, setAccounts] = useState<ConnectedEmailAccount[]>([]);
-  const [loading, setLoading] = useState(true);
+export const EmailConnections: React.FC<EmailConnectionsProps> = ({
+  userId,
+  onRefreshScans,
+  cachedAccounts,
+  accountsLoaded = false,
+  onAccountsUpdated
+}) => {
+  const [accounts, setAccounts] = useState<ConnectedEmailAccount[]>(cachedAccounts || []);
+  const [loading, setLoading] = useState(!accountsLoaded);
   const [connectingProvider, setConnectingProvider] = useState<string | null>(null);
+
+  const updateAccountsState = (updater: ConnectedEmailAccount[] | ((prev: ConnectedEmailAccount[]) => ConnectedEmailAccount[])) => {
+    setAccounts((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      onAccountsUpdated?.(next);
+      return next;
+    });
+  };
 
   // Status and concise error/feedback banner
   const [bannerMessage, setBannerMessage] = useState<{
@@ -19,18 +37,11 @@ export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRe
     text: string;
   } | null>(null);
 
-  // Manual OTP verification state
-  const [manualEmail, setManualEmail] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState(["", "", "", "", "", ""]);
-  const [otpError, setOtpError] = useState("");
-  const [otpSuccess, setOtpSuccess] = useState("");
-  const [cooldown, setCooldown] = useState(0);
-  const [isVerifying, setIsVerifying] = useState(false);
-
   useEffect(() => {
     if (userId) {
-      loadAccounts();
+      if (!accountsLoaded) {
+        loadAccounts();
+      }
       checkOAuthCallback();
     }
   }, [userId]);
@@ -108,25 +119,22 @@ export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRe
           text: `Exchanging authorization code with ${pendingProvider.toUpperCase()} and establishing read-only protection...`
         });
 
-        const completeRes = await supabase.functions.invoke("complete-email-oauth", {
-          body: {
-            provider: pendingProvider,
-            code,
-            state,
-            codeVerifier,
-            redirectUri: window.location.origin + window.location.pathname,
-            userId
-          }
+        const completeData = await completeEmailOAuth({
+          provider: pendingProvider,
+          code,
+          state,
+          codeVerifier,
+          redirectUri: window.location.origin + window.location.pathname,
+          userId,
+          supabaseClient: supabase,
+          isLiveConfigured: isLiveSupabaseConfigured
         });
 
         sessionStorage.removeItem("scamshield_oauth_pending");
         window.history.replaceState({}, document.title, window.location.pathname);
 
-        if (completeRes.error) throw completeRes.error;
-        if (completeRes.data?.error) throw new Error(completeRes.data.error);
-
-        const email = completeRes.data?.account?.email_address || "verified account";
-        const scannedCount = completeRes.data?.scannedCount || 0;
+        const email = completeData?.account?.email_address || "verified account";
+        const scannedCount = completeData?.scannedCount || 0;
         await loadAccounts();
         if (onRefreshScans) onRefreshScans();
 
@@ -147,32 +155,36 @@ export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRe
     }
   };
 
-  useEffect(() => {
-    if (cooldown > 0) {
-      const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [cooldown]);
-
   const loadAccounts = async () => {
-    setLoading(true);
+    if (!accountsLoaded) setLoading(true);
     try {
       // Security: Strictly query only non-sensitive mailbox attributes without token secrets
-      const { data } = await supabase
-        .from("connected_email_accounts")
-        .select("id, user_id, provider, provider_account_id, email_address, connection_status, granted_scopes, monitoring_enabled, last_successful_sync_at, last_error_code, created_at, updated_at")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false });
+      const { data, error } = await withTimeout<any>(
+        supabase
+          .from("connected_email_accounts")
+          .select("id, user_id, provider, provider_account_id, email_address, connection_status, granted_scopes, monitoring_enabled, last_successful_sync_at, last_error_code, created_at, updated_at")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
+        DATA_TIMEOUT_MS,
+        "Timed out loading connected email accounts."
+      );
+
+      if (error) throw error;
 
       if (data) {
         // Enforce zero demo data: display strictly authentic verified connected accounts
         const realAccounts = (data as ConnectedEmailAccount[]).filter(
-          (a) => a.id !== "acc-gmail-01"
+          (a) => a.id !== "acc-gmail-01" && a.user_id !== "demo-user"
         );
-        setAccounts(realAccounts);
+        updateAccountsState(realAccounts);
       }
     } catch (err) {
       console.warn("Failed to load email accounts:", err);
+      setBannerMessage({
+        type: "error",
+        title: "Failed to Load Mailboxes",
+        text: sanitizeOAuthDiagnostic(err)
+      });
     } finally {
       setLoading(false);
     }
@@ -199,18 +211,20 @@ export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRe
 
     try {
       const redirectUri = window.location.origin + window.location.pathname;
-      const res = await supabase.functions.invoke("start-email-oauth", {
-        body: { provider, redirectUri }
+      const result = await initiateEmailOAuth({
+        provider,
+        redirectUri,
+        supabaseClient: supabase,
+        localClient: localMockClient,
+        isLiveConfigured: isLiveSupabaseConfigured
       });
 
-      if (res.error) throw res.error;
-
       // Concise error handling when provider secrets are unconfigured
-      if (res.data?.configured === false || !res.data?.authUrl) {
+      if (!result.configured || !result.authUrl) {
         setBannerMessage({
           type: "error",
           title: `${provider === "gmail" ? "Google" : "Microsoft"} OAuth Not Configured`,
-          text: res.data?.error || `Server credentials for ${provider.toUpperCase()} are not configured. Set ${provider === "gmail" ? "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET" : "MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET"} in Supabase project secrets.`
+          text: result.error || `Server credentials for ${provider.toUpperCase()} are not configured. Set ${provider === "gmail" ? "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET" : "MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET"} in Supabase project secrets.`
         });
         setConnectingProvider(null);
         return;
@@ -221,19 +235,20 @@ export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRe
         "scamshield_oauth_pending",
         JSON.stringify({
           provider,
-          state: res.data.state,
-          codeVerifier: res.data.codeVerifier,
+          state: result.state,
+          codeVerifier: result.codeVerifier,
           expiresAt: Date.now() + 10 * 60 * 1000
         })
       );
 
       // Redirect user directly to provider's official authorization page
-      window.location.href = res.data.authUrl;
+      window.location.href = result.authUrl;
     } catch (err: unknown) {
+      const categoryLabel = err instanceof OAuthInitiationError ? err.category.replace(/_/g, " ") : "Connection Error";
       setBannerMessage({
         type: "error",
-        title: "Connection Failed",
-        text: `Failed to initiate ${provider.toUpperCase()} connection: ` + (err instanceof Error ? err.message : String(err))
+        title: `Connection Failed (${categoryLabel})`,
+        text: `Failed to initiate ${provider.toUpperCase()} connection: ${sanitizeOAuthDiagnostic(err)}`
       });
       setConnectingProvider(null);
     }
@@ -246,7 +261,7 @@ export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRe
       .upsert({ ...account, monitoring_enabled: newStatus, updated_at: new Date().toISOString() });
 
     if (!error) {
-      setAccounts((prev) => prev.map((a) => (a.id === account.id ? { ...a, monitoring_enabled: newStatus } : a)));
+      updateAccountsState((prev) => prev.map((a) => (a.id === account.id ? { ...a, monitoring_enabled: newStatus } : a)));
     }
   };
 
@@ -254,19 +269,32 @@ export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRe
     if (!confirm("Are you sure you want to disconnect this email account? ScamShield will stop inspecting its incoming messages.")) {
       return;
     }
-    const { error } = await supabase.functions.invoke("disconnect-email-account", {
-      body: { accountId, userId }
-    });
+    try {
+      const res = await withTimeout<any>(
+        supabase.functions.invoke("disconnect-email-account", {
+          body: { accountId, userId }
+        }),
+        EDGE_FUNCTION_TIMEOUT_MS,
+        "Disconnect request timed out."
+      );
 
-    if (!error) {
-      setAccounts((prev) => prev.filter((a) => a.id !== accountId));
+      if (res?.error) {
+        const details = await extractEdgeFunctionError(res.error);
+        throw new Error(sanitizeOAuthDiagnostic(details.serverError || res.error.message));
+      }
+
+      updateAccountsState((prev) => prev.filter((a) => a.id !== accountId));
       setBannerMessage({
         type: "info",
         title: "Account Disconnected",
         text: "The mailbox has been disconnected and stored credentials have been revoked."
       });
-    } else {
-      alert("Error disconnecting account: " + error.message);
+    } catch (err: unknown) {
+      setBannerMessage({
+        type: "error",
+        title: "Disconnect Failed",
+        text: sanitizeOAuthDiagnostic(err)
+      });
     }
   };
 
@@ -277,108 +305,41 @@ export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRe
       text: "Inspecting latest incoming messages for phishing, sender spoofing, and malicious links..."
     });
 
-    const res = await supabase.functions.invoke("sync-email-account", {
-      body: { accountId, userId }
-    });
-
-    if (!res.error) {
-      setAccounts((prev) =>
-        prev.map((a) => (a.id === accountId ? { ...a, last_successful_sync_at: new Date().toISOString() } : a))
+    try {
+      const res = await withTimeout<any>(
+        supabase.functions.invoke("sync-email-account", {
+          body: { accountId, userId }
+        }),
+        15000,
+        "Mailbox sync request timed out."
       );
-      const total = res.data?.totalScanned ?? 0;
-      setBannerMessage({
-        type: "success",
-        title: "Mailbox Audit Complete",
-        text: `Mailbox synchronized! Analyzed ${total} incoming message(s). Check the Email Protection tab for threat telemetry.`
-      });
-      if (onRefreshScans) onRefreshScans();
-    } else {
+
+      await loadAccounts();
+
+      if (!res?.error && res?.data?.success) {
+        const total = res.data?.totalScanned ?? 0;
+        setBannerMessage({
+          type: "success",
+          title: "Mailbox Audit Complete",
+          text: `Mailbox synchronized! Analyzed ${total} incoming message(s). Check the Email Protection tab for threat telemetry.`
+        });
+        if (onRefreshScans) onRefreshScans();
+      } else {
+        const details = res?.error ? await extractEdgeFunctionError(res.error) : null;
+        const rawErr = details?.serverError || res?.error?.message || res?.data?.error || "Failed to sync mailbox.";
+        setBannerMessage({
+          type: "error",
+          title: "Sync Failed",
+          text: sanitizeOAuthDiagnostic(rawErr)
+        });
+      }
+    } catch (err: unknown) {
+      await loadAccounts();
       setBannerMessage({
         type: "error",
         title: "Sync Failed",
-        text: res.error.message || "Failed to sync mailbox."
+        text: sanitizeOAuthDiagnostic(err)
       });
-    }
-  };
-
-  // OTP handlers for manual alert recipient verification
-  const handleRequestOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setOtpError("");
-    setOtpSuccess("");
-    if (!manualEmail || !manualEmail.includes("@")) {
-      setOtpError("Please enter a valid email address.");
-      return;
-    }
-
-    try {
-      const res = await supabase.functions.invoke("request-email-verification", {
-        body: { email: manualEmail, purpose: "recipient_verification", userId }
-      });
-      if (res.error) throw res.error;
-
-      setOtpSent(true);
-      setCooldown(60);
-      const codeMsg = res.data?.code ? ` (Code: ${res.data.code})` : "";
-      if (res.data?.emailDispatched) {
-        setOtpSuccess(`A 6-digit verification code has been dispatched to your email address! Check your inbox${codeMsg}.`);
-      } else {
-        setOtpSuccess(res.data?.message || `Verification code ready: ${res.data?.code}`);
-      }
-    } catch (err: unknown) {
-      setOtpError(err instanceof Error ? err.message : "Failed to send code");
-    }
-  };
-
-  const handleOtpChange = (index: number, val: string) => {
-    if (val.length > 1) {
-      const clean = val.replace(/\D/g, "").slice(0, 6);
-      if (clean.length > 0) {
-        const next = [...otpCode];
-        for (let i = 0; i < 6; i++) {
-          next[i] = clean[i] || "";
-        }
-        setOtpCode(next);
-        return;
-      }
-    }
-
-    const next = [...otpCode];
-    next[index] = val.slice(-1);
-    setOtpCode(next);
-
-    if (val && index < 5) {
-      const nextInput = document.getElementById(`otp-input-${index + 1}`);
-      nextInput?.focus();
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    setOtpError("");
-    setOtpSuccess("");
-    const code = otpCode.join("");
-    if (code.length !== 6) {
-      setOtpError("Please enter all 6 digits of your verification code.");
-      return;
-    }
-
-    setIsVerifying(true);
-    try {
-      const res = await supabase.functions.invoke("verify-email-code", {
-        body: { email: manualEmail, code, purpose: "recipient_verification", userId }
-      });
-      if (res.error) throw res.error;
-
-      setOtpSuccess(`✓ ${manualEmail} verified successfully as your alert recipient!`);
-      setTimeout(() => {
-        setOtpSent(false);
-        setManualEmail("");
-        setOtpCode(["", "", "", "", "", ""]);
-      }, 2500);
-    } catch (err: unknown) {
-      setOtpError(err instanceof Error ? err.message : "Invalid code");
-    } finally {
-      setIsVerifying(false);
     }
   };
 
@@ -566,152 +527,6 @@ export const EmailConnections: React.FC<EmailConnectionsProps> = ({ userId, onRe
           </div>
         )}
       </div>
-
-      {/* Manual Email Verification Card (For Alert Delivery) */}
-      <div className="card">
-        <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>Manual Email Alert Verification</h3>
-        <p style={{ color: "#64748B", fontSize: 13, marginBottom: 16 }}>
-          Verify an additional email address via 6-digit OTP to receive immediate critical threat warnings and weekly security digests.
-        </p>
-
-        {otpSuccess && (
-          <div style={{ padding: "10px 14px", background: "rgba(16, 185, 129, 0.1)", border: "1px solid #10B981", borderRadius: 6, color: "#10B981", fontSize: 13, marginBottom: 16 }}>
-            {otpSuccess}
-          </div>
-        )}
-
-        {otpError && (
-          <div style={{ padding: "10px 14px", background: "rgba(239, 68, 68, 0.1)", border: "1px solid #EF4444", borderRadius: 6, color: "#EF4444", fontSize: 13, marginBottom: 16 }}>
-            {otpError}
-          </div>
-        )}
-
-        {!otpSent ? (
-          <form onSubmit={handleRequestOtp} style={{ display: "flex", gap: 10, maxWidth: 460 }}>
-            <input
-              type="email"
-              placeholder="e.g. your.security@company.com"
-              value={manualEmail}
-              onChange={(e) => setManualEmail(e.target.value)}
-              style={{
-                flex: 1,
-                padding: "8px 12px",
-                borderRadius: 6,
-                border: "1px solid var(--border-subtle)",
-                background: "var(--bg-surface)",
-                color: "#F8FAFC",
-                fontSize: 13
-              }}
-              required
-            />
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={cooldown > 0}
-            >
-              {cooldown > 0 ? `Wait (${cooldown}s)` : "Send Verification Code"}
-            </button>
-          </form>
-        ) : (
-          <div style={{ maxWidth: 360 }}>
-            <p style={{ fontSize: 12.5, color: "#64748B", marginBottom: 10 }}>
-              Enter the 6-digit code dispatched to <strong>{manualEmail}</strong>:
-            </p>
-            <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-              {otpCode.map((digit, idx) => (
-                <input
-                  key={idx}
-                  id={`otp-input-${idx}`}
-                  type="text"
-                  maxLength={1}
-                  value={digit}
-                  onChange={(e) => handleOtpChange(idx, e.target.value)}
-                  style={{
-                    width: 44,
-                    height: 48,
-                    textAlign: "center",
-                    fontSize: 18,
-                    fontWeight: 700,
-                    borderRadius: 6,
-                    border: "1px solid var(--border-subtle)",
-                    background: "var(--bg-surface)",
-                    color: "#F8FAFC"
-                  }}
-                />
-              ))}
-            </div>
-            <div style={{ display: "flex", gap: 10 }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleVerifyOtp}
-                disabled={isVerifying}
-              >
-                {isVerifying ? "Verifying…" : "Confirm Code"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setOtpSent(false)}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Developer & Provider Setup Guide (Collapsible Section) */}
-      <details className="card" style={{ marginTop: 24, border: "1px dashed var(--border-subtle)" }}>
-        <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 13.5, color: "var(--accent-cyan)", userSelect: "none" }}>
-          ⚙️ Developer &amp; Provider Setup Guide (Google Cloud &amp; Microsoft Entra ID)
-        </summary>
-        <div style={{ marginTop: 14, fontSize: 12.5, color: "var(--text-sub)", lineHeight: 1.6 }}>
-          <p>
-            To connect real accounts, register OAuth 2.0 applications once in the Google Cloud Console and Microsoft Entra ID admin centers, then configure the credentials in your Supabase Project Secrets.
-          </p>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16, marginTop: 12 }}>
-            <div style={{ background: "#091220", padding: "12px 14px", borderRadius: 6, border: "1px solid #1e293b" }}>
-              <strong style={{ color: "#f8fafc" }}>Google Gmail App Registration</strong>
-              <ul style={{ paddingLeft: 18, margin: "6px 0" }}>
-                <li>Console: <code>console.cloud.google.com</code></li>
-                <li>API: Enable <strong>Gmail API</strong></li>
-                <li>Client Type: <strong>Web application</strong></li>
-                <li>Authorized Redirect URIs:
-                  <br />• Backend: <code>https://&lt;project-id&gt;.supabase.co/functions/v1/complete-email-oauth</code>
-                  <br />• Frontend: <code>{window.location.origin}/</code>
-                </li>
-                <li>Scopes: <code>gmail.readonly</code>, <code>userinfo.email</code>, <code>openid</code></li>
-              </ul>
-            </div>
-
-            <div style={{ background: "#091220", padding: "12px 14px", borderRadius: 6, border: "1px solid #1e293b" }}>
-              <strong style={{ color: "#f8fafc" }}>Microsoft Outlook App Registration</strong>
-              <ul style={{ paddingLeft: 18, margin: "6px 0" }}>
-                <li>Portal: <code>entra.microsoft.com</code> (App Registrations)</li>
-                <li>Account Type: <em>Any Microsoft Entra ID and personal Microsoft accounts</em></li>
-                <li>Redirect URIs:
-                  <br />• Backend: <code>https://&lt;project-id&gt;.supabase.co/functions/v1/complete-email-oauth</code>
-                  <br />• Frontend: <code>{window.location.origin}/</code>
-                </li>
-                <li>Delegated Permissions: <code>Mail.Read</code>, <code>User.Read</code>, <code>offline_access</code></li>
-              </ul>
-            </div>
-          </div>
-
-          <div style={{ marginTop: 12, padding: "10px 12px", background: "rgba(6, 182, 212, 0.08)", borderRadius: 6, border: "1px solid rgba(6, 182, 212, 0.2)" }}>
-            <strong>Supabase CLI Secret Configuration:</strong>
-            <pre style={{ margin: "6px 0 0 0", fontFamily: "monospace", fontSize: 11.5, color: "#38bdf8", overflowX: "auto" }}>
-              supabase secrets set GOOGLE_CLIENT_ID="..." GOOGLE_CLIENT_SECRET="..." MICROSOFT_CLIENT_ID="..." MICROSOFT_CLIENT_SECRET="..." MICROSOFT_TENANT_ID="common" TOKEN_ENCRYPTION_KEY="..."
-            </pre>
-          </div>
-
-          <p style={{ marginTop: 10, fontSize: 12 }}>
-            For detailed documentation, see <a href="#" onClick={(e) => { e.preventDefault(); alert("Refer to docs/OAUTH_SETUP_GUIDE.md in your repository for the complete guide."); }} style={{ color: "var(--accent-cyan)", textDecoration: "underline" }}>docs/OAUTH_SETUP_GUIDE.md</a>.
-          </p>
-        </div>
-      </details>
     </div>
   );
 };

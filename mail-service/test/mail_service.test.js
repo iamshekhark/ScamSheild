@@ -8,7 +8,7 @@ const originalEnv = { ...process.env };
 const TEST_TOKEN_FILE = path.join(__dirname, `test_token_cache_${Date.now()}.json`);
 
 process.env.TOKEN_CACHE_FILE = TEST_TOKEN_FILE;
-process.env.TOKEN_ENCRYPTION_KEY = process.env.TOKEN_ENCRYPTION_KEY || "test_token_encryption_key_32bytes_mock_1234!";
+process.env.TOKEN_ENCRYPTION_KEY = process.env.TOKEN_ENCRYPTION_KEY || "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 process.env.MAIL_SERVICE_API_KEY = process.env.MAIL_SERVICE_API_KEY || "test_mock_mail_api_key_5678";
 
 // Clean up temporary files on process exit or test end

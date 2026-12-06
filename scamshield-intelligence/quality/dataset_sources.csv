@@ -1,0 +1,6 @@
+source_id,name,license,trust_tier,record_count
+tranco_top_1m,Tranco Research Top 1M Snapshot,Open Research Data,candidate_only (LIKELY_LEGITIMATE after conflict & shared-host filtering),5933
+scamshield_verified_institutional_registry,ScamShield Verified Institutional & Auth URL Corpus,ScamShield Project Open Source,authoritative (CONFIRMED_LEGITIMATE),97
+mitchellkrogza_phishing,Mitchell Krogza Phishing.Database Snapshot,MIT,authoritative_threat_feed (CONFIRMED_MALICIOUS),6000
+openphish_feed,OpenPhish Community Feed Snapshot,CC-BY-NC 4.0,authoritative_threat_feed (CONFIRMED_MALICIOUS),299
+scamshield_malicious_fixtures,ScamShield Controlled Malicious & Lookalike Fixtures,ScamShield Project Open Source,authoritative_fixture (CONFIRMED_MALICIOUS),7

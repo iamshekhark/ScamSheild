@@ -91,11 +91,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnSubmitForgot = document.getElementById("btn-submit-forgot");
   const btnBackToLogin = document.getElementById("btn-back-to-login");
 
-  // Settings elements
-  const settingEngine = document.getElementById("setting-engine");
-  const settingSupabaseUrl = document.getElementById("setting-supabase-url");
-  const settingSupabaseAnonKey = document.getElementById("setting-supabase-anon-key");
-  const settingDashboardUrl = document.getElementById("setting-dashboard-url");
+  // Settings elements (internal backend/dashboard URLs are managed automatically)
   const settingAllowAi = document.getElementById("setting-allow-ai");
   const settingSaveHistory = document.getElementById("setting-save-history");
   const settingExperimentalMl = document.getElementById("setting-experimental-ml");
@@ -103,12 +99,28 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnSaveSettings = document.getElementById("btn-save-settings");
   const linkDashProfile = document.getElementById("link-dashboard-profile");
   const linkDashFooter = document.getElementById("link-dashboard-footer");
+  const linkActivityFooter = document.getElementById("link-activity-footer");
+  const linkConnectFooter = document.getElementById("link-connect-footer");
+  const scanStateBanner = document.getElementById("scan-state-banner");
+  const scanStateText = document.getElementById("scan-state-text");
+  const btnRetryScan = document.getElementById("btn-retry-scan");
+  const syncStatusPill = document.getElementById("sync-status-pill");
+  const syncStatusDetail = document.getElementById("sync-status-detail");
+  const syncPairForm = document.getElementById("sync-pair-form");
+  const inputPairingCode = document.getElementById("input-pairing-code");
+  const btnPairDevice = document.getElementById("btn-pair-device");
+  const pairFeedback = document.getElementById("pair-feedback");
+  const syncControlsWrap = document.getElementById("sync-controls-wrap");
+  const syncPendingCount = document.getElementById("sync-pending-count");
+  const syncLastTime = document.getElementById("sync-last-time");
+  const btnToggleSyncPause = document.getElementById("btn-toggle-sync-pause");
+  const btnFlushSync = document.getElementById("btn-flush-sync");
 
   let isRegisterMode = false;
 
   // 1. Initial State Loading
   const prefs = await ScamStorage.getPreferences();
-  settingEngine.value = prefs.engine_mode || "offline";
+  const activeEngineMode = prefs.engine_mode || "offline";
   settingAllowAi.checked = prefs.allow_ai !== false;
   settingSaveHistory.checked = prefs.save_history !== false;
   const isAutoProtectOn = prefs.auto_protect !== false;
@@ -233,7 +245,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const rawDashUrl = prefs.dashboard_url || "http://localhost:5173";
   const activeDashUrl = isValidDashboardUrl(rawDashUrl) ? rawDashUrl : "http://localhost:5173";
-  if (settingDashboardUrl) settingDashboardUrl.value = activeDashUrl;
   if (linkDashProfile) {
     linkDashProfile.href = activeDashUrl;
     linkDashProfile.addEventListener("click", safeOpenDashboard);
@@ -242,22 +253,132 @@ document.addEventListener("DOMContentLoaded", async () => {
     linkDashFooter.href = activeDashUrl;
     linkDashFooter.addEventListener("click", safeOpenDashboard);
   }
+  if (linkActivityFooter) {
+    linkActivityFooter.href = `${activeDashUrl.replace(/\/$/, "")}?tab=activity`;
+    linkActivityFooter.addEventListener("click", safeOpenDashboard);
+  }
+  if (linkConnectFooter) {
+    linkConnectFooter.href = `${activeDashUrl.replace(/\/$/, "")}?tab=connect`;
+    linkConnectFooter.addEventListener("click", safeOpenDashboard);
+  }
+
+  function setScanState(state, message) {
+    if (!scanStateBanner || !scanStateText) return;
+    scanStateBanner.className = `scan-state-banner state-${state}`;
+    scanStateText.textContent = message;
+    if (btnRetryScan) {
+      btnRetryScan.classList.toggle("hidden", state !== "error");
+    }
+  }
+
+  btnRetryScan?.addEventListener("click", () => {
+    btnScanCurrent?.click();
+  });
+
+  async function refreshSyncStatusUI() {
+    if (!syncStatusPill || typeof ScamStorage.getSyncConfig !== "function") return;
+    const cfg = await ScamStorage.getSyncConfig();
+    const queue = typeof ScamStorage.getPendingVisitQueue === "function"
+      ? await ScamStorage.getPendingVisitQueue()
+      : [];
+
+    if (cfg.device_token && cfg.sync_enabled) {
+      syncStatusPill.className = cfg.paused ? "ml-status-badge badge-warning" : "ml-status-badge badge-success";
+      syncStatusPill.textContent = cfg.paused ? "Paused" : "Paired";
+      if (syncStatusDetail) {
+        syncStatusDetail.textContent = `Device: ${cfg.device_name || "Chrome Browser"}${cfg.paired_email ? ` (${cfg.paired_email})` : ""}`;
+      }
+      syncPairForm?.classList.add("hidden");
+      syncControlsWrap?.classList.remove("hidden");
+      if (syncPendingCount) syncPendingCount.textContent = `${queue.length} pending`;
+      if (syncLastTime) syncLastTime.textContent = cfg.last_sync_at ? `Synced ${new Date(cfg.last_sync_at).toLocaleTimeString()}` : "Ready to sync";
+      if (btnToggleSyncPause) btnToggleSyncPause.textContent = cfg.paused ? "Resume Sync" : "Pause Sync";
+    } else {
+      syncStatusPill.className = cfg.last_sync_error ? "ml-status-badge badge-error" : "ml-status-badge badge-muted";
+      syncStatusPill.textContent = cfg.last_sync_error ? "Re-pair Needed" : "Not Paired";
+      if (syncStatusDetail) {
+        syncStatusDetail.textContent = cfg.last_sync_error || "Opt-in only. Enter a pairing code from your ScamShield dashboard to sync visited domains.";
+      }
+      syncPairForm?.classList.remove("hidden");
+      syncControlsWrap?.classList.add("hidden");
+    }
+  }
+
+  btnPairDevice?.addEventListener("click", async () => {
+    const code = (inputPairingCode?.value || "").trim();
+    if (!code) return;
+    btnPairDevice.disabled = true;
+    if (pairFeedback) {
+      pairFeedback.className = "text-xs text-muted mt-1";
+      pairFeedback.textContent = "Pairing device…";
+      pairFeedback.classList.remove("hidden");
+    }
+    try {
+      const resp = await new Promise((resolve) => {
+        if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+          chrome.runtime.sendMessage(
+            { type: "EXCHANGE_PAIRING_CODE", pairingCode: code, deviceName: "Chrome Extension", functionsUrl: `${activeSupabaseUrl}/functions/v1` },
+            (r) => resolve(r || { success: false, error: chrome.runtime.lastError?.message || "No response" })
+          );
+        } else {
+          resolve({ success: false, error: "Extension runtime unavailable" });
+        }
+      });
+      if (resp?.success) {
+        if (inputPairingCode) inputPairingCode.value = "";
+        if (pairFeedback) {
+          pairFeedback.className = "text-xs success-text mt-1";
+          pairFeedback.textContent = "Device paired successfully!";
+        }
+        await refreshSyncStatusUI();
+      } else {
+        if (pairFeedback) {
+          pairFeedback.className = "text-xs error-text mt-1";
+          pairFeedback.textContent = resp?.error || "Pairing failed.";
+        }
+      }
+    } finally {
+      btnPairDevice.disabled = false;
+    }
+  });
+
+  btnToggleSyncPause?.addEventListener("click", async () => {
+    const cfg = await ScamStorage.getSyncConfig();
+    const nextPaused = !cfg.paused;
+    await ScamStorage.setSyncConfig({ paused: nextPaused });
+    if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: "SET_SYNC_PREFS", payload: { paused: nextPaused } }, () => { void chrome.runtime.lastError; });
+    }
+    await refreshSyncStatusUI();
+  });
+
+  btnFlushSync?.addEventListener("click", async () => {
+    btnFlushSync.disabled = true;
+    try {
+      await new Promise((resolve) => {
+        if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+          chrome.runtime.sendMessage({ type: "FLUSH_SYNC_QUEUE" }, () => resolve());
+        } else {
+          resolve();
+        }
+      });
+      await refreshSyncStatusUI();
+    } finally {
+      btnFlushSync.disabled = false;
+    }
+  });
 
   const DEFAULT_SUPABASE_URL = "https://twrdubnndhgbqlaeeabl.supabase.co";
   const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_zY1kd0vajVDqH9McMWYHGg_trMRKeEo";
 
-  const { supabase_url, supabase_anon_key } = await ScamStorage.get(["supabase_url", "supabase_anon_key"]);
-  const activeSupabaseUrl = (supabase_url && !supabase_url.includes("your-project")) ? supabase_url : DEFAULT_SUPABASE_URL;
-  settingSupabaseUrl.value = activeSupabaseUrl;
-  const activeAnonKey = (supabase_anon_key && supabase_anon_key !== "your-anon-key") ? supabase_anon_key : DEFAULT_SUPABASE_ANON_KEY;
-  if (settingSupabaseAnonKey) {
-    settingSupabaseAnonKey.value = activeAnonKey;
-  }
+  const activeSupabaseUrl = DEFAULT_SUPABASE_URL;
+  const activeAnonKey = DEFAULT_SUPABASE_ANON_KEY;
   ScamAuth.init(activeSupabaseUrl, activeAnonKey);
   ScamApi.init(`${activeSupabaseUrl}/functions/v1`);
 
   updateEngineBadge(prefs.engine_mode || "offline");
   await checkAuthStatus();
+  await refreshSyncStatusUI();
 
   // Load active tab URL
   try {
@@ -291,8 +412,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     }
     if (initialScan.risk_level && initialScan.risk_level !== "UNABLE_TO_VERIFY") {
+      setScanState("completed", `Scan complete · ${initialScan.risk_level} (${initialScan.risk_score ?? 0}/100)`);
       renderScanResult(initialScan);
+    } else if (initialScan.risk_level === "UNABLE_TO_VERIFY") {
+      setScanState("error", initialScan.explanation || "Unable to verify this page.");
     }
+  } else if (activeTabUrl && (activeTabUrl.startsWith("chrome://") || activeTabUrl.startsWith("edge://"))) {
+    setScanState("unknown", "Browser internal page — inspection unavailable.");
   }
 
   async function applyAutoProtectToggle(enabled) {
@@ -359,113 +485,115 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
-  // Quick Test Chips
-  document.querySelectorAll("[data-sample-url]").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      inputUrl.value = chip.getAttribute("data-sample-url");
-      btnScanUrl.click();
-    });
-  });
+  // OCR Dropzone & File Handling (drag, click, paste)
+  const btnOcrClear = document.getElementById("btn-ocr-clear");
+  const ocrProgressWrap = document.getElementById("ocr-progress-wrap");
+  const ocrProgressBar = document.getElementById("ocr-progress-bar");
+  const ocrProgressLabel = document.getElementById("ocr-progress-label");
 
-  document.querySelectorAll("[data-sample-text]").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      inputText.value = chip.getAttribute("data-sample-text");
-      btnScanText.click();
-    });
-  });
+  function setOcrProgress(pct, label) {
+    if (!ocrProgressWrap) return;
+    if (pct === null) {
+      ocrProgressWrap.classList.add("hidden");
+      ocrProgressBar.classList.remove("determinate");
+      return;
+    }
+    ocrProgressWrap.classList.remove("hidden");
+    if (pct < 0) {
+      // Indeterminate
+      ocrProgressBar.classList.remove("determinate");
+    } else {
+      ocrProgressBar.classList.add("determinate");
+      ocrProgressBar.style.setProperty("--pct", pct + "%");
+    }
+    if (label && ocrProgressLabel) ocrProgressLabel.textContent = label;
+  }
 
-  document.querySelectorAll("[data-sample-email]").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const type = chip.getAttribute("data-sample-email");
-      if (type === "paytm") {
-        inputEmailSender.value = "Paytm Security <alert-support@paytrn-security.xyz>";
-        inputEmailSubject.value = "URGENT: Your KYC is expired. Re-verify OTP to prevent blocking";
-        inputEmailBody.value = "Dear Customer, share your OTP immediately at http://paytrn-security.xyz/verify to prevent suspension.";
-      } else if (type === "invoice") {
-        inputEmailSender.value = "Billing Dept <invoices@cloud-service-billing.top>";
-        inputEmailSubject.value = "Invoice #98201 Overdue - Immediate wire transfer required";
-        inputEmailBody.value = "Remit $4,200 immediately or services will terminate.";
-      } else {
-        inputEmailSender.value = "GitHub <notifications@github.com>";
-        inputEmailSubject.value = "[GitHub] Security advisory published for repository dependency";
-        inputEmailBody.value = "A security advisory has been published for your dependency.";
-      }
-      btnScanEmail.click();
-    });
-  });
-
-  document.querySelectorAll("[data-sample-pay]").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const type = chip.getAttribute("data-sample-pay");
-      if (type === "vpa") {
-        inputPayment.value = "paytm-refund-desk@ybl";
-      } else if (type === "qr") {
-        inputPayment.value = "upi://pay?pa=scammer99@ybl&pn=Refund%20Officer&am=5000&cu=INR&tn=Enter%20your%206-digit%20UPI%20PIN%20to%20receive%20refund";
-      } else {
-        inputPayment.value = "grocery.store@okhdfcbank";
-      }
-      btnScanPayment.click();
-    });
-  });
-
-  // OCR Sample Chips
-  document.querySelectorAll("[data-sample-ocr]").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const type = chip.getAttribute("data-sample-ocr");
-      if (type === "kyc") {
-        ocrExtractedText.value = "STATE BANK NOTICE: Your SBI Savings Account KYC verification has expired. Your netbanking access will be blocked within 24 hours. Connect immediately at http://sbi-kyc-update.com/verify to prevent legal action.";
-      } else if (type === "swiggy") {
-        ocrExtractedText.value = "Payment Successful to Swiggy Bundl Technologies Pvt Ltd.\nAmount: Rs 499.00\nStatus: Success\n(Note: No banking UTR or RRN number present)";
-      } else if (type === "qr") {
-        ocrExtractedText.value = "upi://pay?pa=refund-nodal@okaxis&pn=Customer%20Support%20Desk&am=1500&tn=Enter%20your%20UPI%20PIN%20to%20claim%20instant%20cashback";
-      } else {
-        ocrExtractedText.value = "Payment of Rs 1,250.00 to DMart Retail Store Successful.\nUPI Ref / UTR: 426819284712\nTxn ID: T261019284712918\nPaid via PhonePe / HDFC Bank.";
-      }
-      btnScanOcr.click();
-    });
-  });
-
-  // OCR Dropzone & File Handling
   if (ocrDropzone && inputOcrFile) {
-    ocrDropzone.addEventListener("click", () => inputOcrFile.click());
+    ocrDropzone.addEventListener("click", (e) => {
+      if (e.target !== btnOcrClear) inputOcrFile.click();
+    });
+    ocrDropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputOcrFile.click(); }
+    });
+
+    // Drag & drop with accept/reject visual feedback
+    ocrDropzone.addEventListener("dragenter", (e) => {
+      e.preventDefault();
+      const hasImage = Array.from(e.dataTransfer?.items || []).some((i) => i.type.startsWith("image/"));
+      ocrDropzone.classList.add(hasImage ? "drag-accept" : "drag-reject");
+    });
 
     ocrDropzone.addEventListener("dragover", (e) => {
       e.preventDefault();
-      ocrDropzone.classList.add("dragover");
+      if (!ocrDropzone.classList.contains("drag-accept") && !ocrDropzone.classList.contains("drag-reject")) {
+        ocrDropzone.classList.add("dragover");
+      }
     });
 
-    ocrDropzone.addEventListener("dragleave", () => {
-      ocrDropzone.classList.remove("dragover");
+    ocrDropzone.addEventListener("dragleave", (e) => {
+      if (!ocrDropzone.contains(e.relatedTarget)) {
+        ocrDropzone.classList.remove("dragover", "drag-accept", "drag-reject");
+      }
     });
 
     ocrDropzone.addEventListener("drop", (e) => {
       e.preventDefault();
-      ocrDropzone.classList.remove("dragover");
-      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-        handleOcrFileSelection(e.dataTransfer.files[0]);
+      ocrDropzone.classList.remove("dragover", "drag-accept", "drag-reject");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) {
+        handleOcrFileSelection(file);
+      } else {
+        // Try DataTransferItem (image from browser drag)
+        const item = Array.from(e.dataTransfer?.items || []).find((i) => i.type.startsWith("image/"));
+        if (item) handleOcrFileSelection(item.getAsFile());
       }
     });
 
     inputOcrFile.addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) {
-        handleOcrFileSelection(e.target.files[0]);
+      if (e.target.files && e.target.files[0]) handleOcrFileSelection(e.target.files[0]);
+    });
+
+    // Paste from clipboard (Ctrl+V) — works when OCR tab is active
+    document.addEventListener("paste", (e) => {
+      const ocrPane = document.getElementById("sub-ocr");
+      if (!ocrPane || !ocrPane.classList.contains("active")) return;
+      const item = Array.from(e.clipboardData?.items || []).find((i) => i.type.startsWith("image/"));
+      if (item) {
+        e.preventDefault();
+        handleOcrFileSelection(item.getAsFile());
       }
     });
   }
 
+  if (btnOcrClear) {
+    btnOcrClear.addEventListener("click", (e) => {
+      e.stopPropagation();
+      activeOcrFile = null;
+      if (ocrPreviewWrap) ocrPreviewWrap.classList.add("hidden");
+      if (ocrPreviewImg) ocrPreviewImg.src = "";
+      if (ocrFileName) ocrFileName.textContent = "";
+      if (ocrStatus) ocrStatus.textContent = "";
+      if (ocrExtractedText) ocrExtractedText.value = "";
+      if (inputOcrFile) inputOcrFile.value = "";
+      setOcrProgress(null);
+    });
+  }
+
   function handleOcrFileSelection(file) {
+    if (!file) return;
     if (!file.type.startsWith("image/")) {
-      alert("Please upload a valid image file (PNG, JPEG, WebP).");
+      ocrStatus.textContent = "⚠ Unsupported file. Please drop a PNG, JPEG, WebP, GIF or BMP image.";
       return;
     }
     if (file.size > 12 * 1024 * 1024) {
-      alert("File exceeds maximum allowed size of 12MB.");
+      ocrStatus.textContent = "⚠ File too large (max 12 MB). Please use a smaller screenshot.";
       return;
     }
 
     activeOcrFile = file;
     ocrFileName.textContent = file.name;
-    ocrStatus.textContent = "Image loaded (" + (file.size / 1024).toFixed(1) + " KB)";
+    ocrStatus.textContent = "Image loaded (" + (file.size / 1024).toFixed(1) + " KB) — click Run OCR to scan";
 
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -473,6 +601,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       ocrPreviewWrap.classList.remove("hidden");
     };
     reader.readAsDataURL(file);
+    setOcrProgress(null);
   }
 
   btnScanOcr?.addEventListener("click", async () => {
@@ -483,22 +612,36 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       let result = null;
       if (activeOcrFile && typeof ScamOCR !== "undefined") {
-        ocrStatus.textContent = "Extracting text locally...";
+        setOcrProgress(-1, "Initialising OCR engine…");
         result = await ScamOCR.scanImage(activeOcrFile, {
           onProgress: (p) => {
-            if (p.status) ocrStatus.textContent = p.status;
+            if (p.status) {
+              ocrStatus.textContent = p.status;
+              const pctMap = { 0.2: 20, 0.4: 40, 0.8: 80, 1.0: 100 };
+              const pct = pctMap[p.progress] ?? (p.progress != null ? Math.round(p.progress * 100) : -1);
+              setOcrProgress(pct, p.status);
+            }
           }
         });
+        setOcrProgress(100, "Analysis complete");
         if (result.extracted_text) {
           ocrExtractedText.value = result.extracted_text;
         } else if (result.qr_code) {
           ocrExtractedText.value = "[Decoded QR URI]: " + result.qr_code;
+        } else {
+          ocrExtractedText.value = "";
         }
+        // Show confidence badge
+        if (result.ocr_confidence != null && result.ocr_confidence > 0) {
+          ocrStatus.textContent = `OCR confidence: ${result.ocr_confidence}% — ${result.extracted_text ? result.extracted_text.length + " chars extracted" : "QR decoded"}`;
+        }
+        setTimeout(() => setOcrProgress(null), 1200);
       } else {
         // Evaluate text directly from textarea
+        setOcrProgress(null);
         const val = ocrExtractedText.value.trim();
         if (!val) {
-          alert("Please upload an image or enter text to scan.");
+          ocrStatus.textContent = "⚠ Please drop an image or type text above first.";
           return;
         }
 
@@ -540,10 +683,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       await ScamStorage.set({ lastScan: scanData });
       renderScanResult(scanData);
-      ocrStatus.textContent = "Scan complete (" + result.risk_level + ")";
+      ocrStatus.textContent = "Scan complete — " + result.risk_level + (result.ocr_confidence ? ` (OCR ${result.ocr_confidence}%)` : "");
     } catch (err) {
-      alert("OCR Scan Error: " + err.message);
-      ocrStatus.textContent = "Error: " + err.message;
+      setOcrProgress(null);
+      ocrStatus.textContent = "⚠ " + err.message;
+      console.error("[OCR] Scan error:", err);
     } finally {
       btnScanOcr.disabled = false;
       btnScanOcr.textContent = originalText;
@@ -769,8 +913,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (typeof data.model_confidence === "number") {
         const lvl = data.confidence_level ? ` (${data.confidence_level})` : "";
         resConfidence.textContent = `Confidence: ${data.model_confidence.toFixed(1)}%${lvl}`;
+        resConfidence.classList.remove("hidden");
       } else {
-        resConfidence.textContent = "Confidence: Unavailable";
+        resConfidence.textContent = "";
+        resConfidence.classList.add("hidden");
       }
     }
     resScore.textContent = data.risk_score ?? 0;
@@ -804,6 +950,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       ? `${(data.risk_level || "ALERT").toUpperCase()} Risk: Detected ${data.evidence.length} threat indicator(s), including ${data.evidence[0].reason || data.evidence[0].description || "heuristic pattern match"}.`
       : "No suspicious indicators detected.";
     resExplanation.textContent = data.explanation || fallbackExp;
+
+    const evidenceDisclosure = document.getElementById("evidence-disclosure");
+    const recsDisclosure = document.getElementById("recs-disclosure");
+    const isElevated = levelStr === "MEDIUM" || levelStr === "HIGH" || levelStr === "CRITICAL";
+    if (evidenceDisclosure) evidenceDisclosure.open = isElevated;
+    if (recsDisclosure) recsDisclosure.open = isElevated;
+    setScanState("completed", `Scan complete · ${levelStr} (${data.risk_score ?? 0}/100)`);
 
     // Render Evidence
     resEvidence.replaceChildren();
@@ -1147,42 +1300,20 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // 7. Settings Handling
   btnSaveSettings.addEventListener("click", async () => {
-    const newEngine = settingEngine.value;
     const allowAi = settingAllowAi.checked;
     const saveHist = settingSaveHistory.checked;
-    const newUrl = settingSupabaseUrl.value.trim();
-    const newAnonKey = settingSupabaseAnonKey ? settingSupabaseAnonKey.value.trim() : "";
-    const newDashUrl = settingDashboardUrl ? settingDashboardUrl.value.trim() : "";
-
-    if (newDashUrl && !isValidDashboardUrl(newDashUrl)) {
-      alert("Invalid Dashboard URL: Address must start with http:// or https:// (e.g. http://localhost:5173)");
-      return;
-    }
-    const safeDashUrl = newDashUrl || "http://localhost:5173";
     const experimentalMl = settingExperimentalMl ? settingExperimentalMl.checked : false;
 
     await ScamStorage.setPreferences({
-      engine_mode: newEngine,
+      engine_mode: activeEngineMode,
       allow_ai: allowAi,
       save_history: saveHist,
       experimental_ml: experimentalMl,
-      dashboard_url: safeDashUrl
+      dashboard_url: activeDashUrl
     });
 
-    if (linkDashProfile) linkDashProfile.href = safeDashUrl;
-    if (linkDashFooter) linkDashFooter.href = safeDashUrl;
-
-    if (newUrl || newAnonKey) {
-      const storageUpdates = {};
-      if (newUrl) storageUpdates.supabase_url = newUrl;
-      if (newAnonKey) storageUpdates.supabase_anon_key = newAnonKey;
-      await ScamStorage.set(storageUpdates);
-      ScamAuth.init(newUrl || settingSupabaseUrl.value, newAnonKey || ScamAuth.supabaseAnonKey);
-      if (newUrl) ScamApi.init(`${newUrl}/functions/v1`);
-    }
-
-    updateEngineBadge(newEngine);
-    updateMLStatusUI({ engine_mode: newEngine, allow_ai: allowAi, save_history: saveHist, experimental_ml: experimentalMl });
+    updateEngineBadge(activeEngineMode);
+    updateMLStatusUI({ engine_mode: activeEngineMode, allow_ai: allowAi, save_history: saveHist, experimental_ml: experimentalMl });
     alert("Preferences saved successfully!");
   });
 

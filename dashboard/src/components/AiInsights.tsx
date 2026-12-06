@@ -1,5 +1,6 @@
 import React from "react";
 import type { ScanRecord } from "../lib/supabase";
+import { AiInsightsPanel } from "./AiInsightsPanel";
 
 interface AiInsightsProps {
   scans: ScanRecord[];
@@ -89,6 +90,22 @@ export const AiInsights: React.FC<AiInsightsProps> = ({ scans }) => {
             <li>Refrain from clicking raw IP URLs; they often host disposable command-and-control phishing kits.</li>
           </ul>
         </div>
+      )}
+
+      {/* On-Demand Gemini AI Insights for Latest Scan */}
+      {scans[0] && (
+        <AiInsightsPanel
+          module="message"
+          verdict={scans[0].risk_level}
+          riskScore={scans[0].risk_score}
+          contextLabel={scans[0].id}
+          evidence={{
+            scan_type: scans[0].scan_type,
+            normalized_domain: scans[0].normalized_domain,
+            indicators: scans[0].indicators,
+            total_scans: scans.length,
+          }}
+        />
       )}
 
       {/* Security Limitations Disclosure */}

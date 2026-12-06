@@ -5,6 +5,8 @@ interface ProfileSettingsProps {
   userEmail: string;
   scans: ScanRecord[];
   preferences: UserPreferences;
+  theme?: "system" | "light" | "dark";
+  onThemeChange?: (nextTheme: "system" | "light" | "dark") => void;
   onUpdatePreferences: (newPrefs: Partial<UserPreferences>) => Promise<void>;
   onClearHistory: () => Promise<void>;
   onDeleteAccount: () => Promise<void>;
@@ -15,12 +17,19 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
   userEmail,
   scans,
   preferences,
+  theme: controlledTheme,
+  onThemeChange,
   onUpdatePreferences,
   onClearHistory,
   onDeleteAccount,
   onSignOut,
 }) => {
-  const [theme, setTheme] = useState("system");
+  const [localTheme, setLocalTheme] = useState<"system" | "light" | "dark">("dark");
+  const theme = controlledTheme ?? localTheme;
+  const setTheme = (val: "system" | "light" | "dark") => {
+    setLocalTheme(val);
+    onThemeChange?.(val);
+  };
   const [saveHistory, setSaveHistory] = useState(preferences.save_scan_history);
   const [allowAi, setAllowAi] = useState(preferences.allow_ai_analysis);
   const [isSaving, setIsSaving] = useState(false);
@@ -75,7 +84,12 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div>
             <label style={{ fontSize: 13, fontWeight: 700, display: "block", marginBottom: 6 }}>Dashboard Theme</label>
-            <select className="input-field" value={theme} onChange={(e) => setTheme(e.target.value)}>
+            <select
+              className="input-field"
+              aria-label="Dashboard Theme"
+              value={theme}
+              onChange={(e) => setTheme(e.target.value as "system" | "light" | "dark")}
+            >
               <option value="system">System Default</option>
               <option value="light">Light Mode</option>
               <option value="dark">Dark Mode</option>

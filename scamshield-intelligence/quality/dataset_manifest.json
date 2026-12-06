@@ -1,0 +1,51 @@
+{
+  "dataset_version": "9.0.0",
+  "generated_at": "2026-12-04T09:57:55Z",
+  "counts": {
+    "legitimate_domains": 5927,
+    "legitimate_urls": 6030,
+    "confirmed_legitimate": 97,
+    "likely_legitimate": 5933,
+    "confirmed_malicious": 6306,
+    "unverified_quarantined": 24,
+    "conflicting_quarantined": 41,
+    "duplicates_removed": 6
+  },
+  "sources": [
+    {
+      "source_id": "tranco_top_1m",
+      "name": "Tranco Research Top 1M Snapshot",
+      "license": "Open Research Data",
+      "trust_tier": "candidate_only (LIKELY_LEGITIMATE after conflict & shared-host filtering)",
+      "record_count": 5933
+    },
+    {
+      "source_id": "scamshield_verified_institutional_registry",
+      "name": "ScamShield Verified Institutional & Auth URL Corpus",
+      "license": "ScamShield Project Open Source",
+      "trust_tier": "authoritative (CONFIRMED_LEGITIMATE)",
+      "record_count": 97
+    },
+    {
+      "source_id": "mitchellkrogza_phishing",
+      "name": "Mitchell Krogza Phishing.Database Snapshot",
+      "license": "MIT",
+      "trust_tier": "authoritative_threat_feed (CONFIRMED_MALICIOUS)",
+      "record_count": 6000
+    },
+    {
+      "source_id": "openphish_feed",
+      "name": "OpenPhish Community Feed Snapshot",
+      "license": "CC-BY-NC 4.0",
+      "trust_tier": "authoritative_threat_feed (CONFIRMED_MALICIOUS)",
+      "record_count": 299
+    },
+    {
+      "source_id": "scamshield_malicious_fixtures",
+      "name": "ScamShield Controlled Malicious & Lookalike Fixtures",
+      "license": "ScamShield Project Open Source",
+      "trust_tier": "authoritative_fixture (CONFIRMED_MALICIOUS)",
+      "record_count": 7
+    }
+  ]
+}

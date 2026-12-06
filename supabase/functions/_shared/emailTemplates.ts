@@ -59,26 +59,100 @@ function baseLayout(title: string, bodyContent: string): string {
 export const EmailTemplates = {
   // 1. Verification Code Email
   verificationCode(code: string, purpose: string, expiresMinutes = 5): { subject: string; html: string } {
-    const purposeTitle = purpose === "registration" 
-      ? "Verify your new ScamShield account"
+    const purposeDesc = purpose === "registration"
+      ? "complete your ScamShield account registration"
       : purpose === "recipient_verification"
-      ? "Verify your alert notification email"
-      : "Security verification code";
+      ? "verify this email address for ScamShield critical threat alerts and weekly security digests"
+      : "complete your ScamShield security verification";
 
+    const safeCode = escapeHtml(code);
     const body = `
-      <h2 style="margin-top:0; font-size: 20px; color: #0F172A;">Your Verification Code</h2>
-      <p style="font-size: 14px; color: #475569; line-height: 1.5;">
-        Please enter the six-digit verification code below to complete your ${escapeHtml(purpose.replace(/_/g, " "))}.
+      <h2 style="margin-top:0; font-size: 22px; color: #0F172A;">Verify Your Email Address</h2>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+        You received this email because a request was made to ${escapeHtml(purposeDesc)}.
       </p>
-      <div class="code-box">
-        <div class="otp-code">${escapeHtml(code)}</div>
-        <p style="margin: 6px 0 0; font-size: 12px; color: #64748B;">Expires in ${expiresMinutes} minutes · Single use only</p>
+      <div id="otp-copy-block" class="code-box" style="background: #F1F5F9; border: 1px dashed #94A3B8; border-radius: 10px; padding: 22px 18px; text-align: center; margin: 24px 0;">
+        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #64748B; margin-bottom: 10px;">
+          6-Digit Verification Code (Click or Tap to Select)
+        </div>
+        <div class="otp-code" style="font-family: 'Courier New', Courier, monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #0F172A; background: #FFFFFF; display: inline-block; padding: 10px 20px; border-radius: 8px; border: 1px solid #CBD5E1; -webkit-user-select: all; user-select: all;">
+          ${safeCode}
+        </div>
+        <div style="margin-top: 16px;">
+          <a href="#otp-copy-block" style="display: inline-block; background: #2563EB; color: #FFFFFF !important; text-decoration: none; padding: 10px 22px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+            Copy Code
+          </a>
+        </div>
+        <p style="margin: 12px 0 0; font-size: 12px; color: #64748B;">
+          Expires in ${expiresMinutes} minutes · Single use only
+        </p>
+      </div>
+      <div style="background: #FEF2F2; border-left: 4px solid #EF4444; padding: 12px 14px; border-radius: 4px; font-size: 12.5px; color: #991B1B; margin-bottom: 16px;">
+        <strong>Security Warning:</strong> Never share this verification code with anyone. ScamShield will never ask for this code by phone or message.
       </div>
       <p class="subtle-info">
-        If you did not request this verification code, please ignore this email or review your account security immediately.
+        If you did not request this verification, you can safely ignore this email.
       </p>
     `;
-    return { subject: `[ScamShield] ${purposeTitle}: ${code}`, html: baseLayout("Verification Code", body) };
+    return { subject: "Verify your email address — ScamShield", html: baseLayout("Verify Your Email Address", body) };
+  },
+
+  // 1b. Sign-in with Code Email (Email-client safe selectable OTP, no JS Copy button, no magic link)
+  signInWithCode(code: string, _loginUrl = "http://localhost:5173", expiresMinutes = 60): { subject: string; html: string } {
+    const safeCode = escapeHtml(code);
+    const body = `
+      <h2 style="margin-top:0; font-size: 22px; color: #0F172A;">Your Sign-in Code</h2>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+        We received a request to sign in to your ScamShield account. Copy this code and enter it in ScamShield.
+      </p>
+      <div class="code-box" style="background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 10px; padding: 22px 18px; text-align: center; margin: 24px 0;">
+        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #64748B; margin-bottom: 10px;">
+          One-Time Sign-in Code
+        </div>
+        <div class="otp-code" style="font-family: 'Courier New', Courier, monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #0F172A; background: #FFFFFF; display: inline-block; padding: 12px 22px; border-radius: 8px; border: 1px solid #CBD5E1; -webkit-user-select: all; user-select: all;">
+          ${safeCode}
+        </div>
+        <p style="margin: 12px 0 0; font-size: 12px; color: #64748B;">
+          Expires in ${expiresMinutes} minutes · Single use only
+        </p>
+      </div>
+      <div style="background: #FEF2F2; border-left: 4px solid #EF4444; padding: 12px 14px; border-radius: 4px; font-size: 12.5px; color: #991B1B; margin-bottom: 16px;">
+        <strong>Never share this code:</strong> ScamShield will never ask for this code by phone, message, or email.
+      </div>
+      <p class="subtle-info">
+        If you did not request to sign in, you can safely ignore this email.
+      </p>
+    `;
+    return { subject: "Your ScamShield Sign-in Code", html: baseLayout("Your Sign-in Code", body) };
+  },
+
+  // 1c. Password Recovery OTP Email (6-digit OTP, no reset magic link)
+  resetPassword(recoveryCode: string, expiresMinutes = 60): { subject: string; html: string } {
+    const safeCode = escapeHtml(recoveryCode);
+    const body = `
+      <h2 style="margin-top:0; font-size: 22px; color: #0F172A;">Reset Your Password</h2>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+        We received a password recovery request for your ScamShield account. Copy this code and enter it in ScamShield. No password changes occur until this code is verified and you submit a new password.
+      </p>
+      <div class="code-box" style="background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 10px; padding: 22px 18px; text-align: center; margin: 24px 0;">
+        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #64748B; margin-bottom: 10px;">
+          Password Recovery Code
+        </div>
+        <div class="otp-code" style="font-family: 'Courier New', Courier, monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #0F172A; background: #FFFFFF; display: inline-block; padding: 12px 22px; border-radius: 8px; border: 1px solid #CBD5E1; -webkit-user-select: all; user-select: all;">
+          ${safeCode}
+        </div>
+        <p style="margin: 12px 0 0; font-size: 12px; color: #64748B;">
+          Expires in ${expiresMinutes} minutes · Single use only
+        </p>
+      </div>
+      <div style="background: #FEF2F2; border-left: 4px solid #EF4444; padding: 12px 14px; border-radius: 4px; font-size: 12.5px; color: #991B1B; margin-bottom: 16px;">
+        <strong>Never share this code:</strong> ScamShield will never ask you for your password recovery code.
+      </div>
+      <p class="subtle-info">
+        If you did not request a password reset, you can safely ignore this email.
+      </p>
+    `;
+    return { subject: "Your ScamShield Password Recovery Code", html: baseLayout("Reset Your Password", body) };
   },
 
   // 2. Welcome Message

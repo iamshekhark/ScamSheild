@@ -1,0 +1,162 @@
+{
+  "untouched_test_n1957": {
+    "v2.0.0": {
+      "threshold": 0.5,
+      "tp": 1069,
+      "fp": 1,
+      "tn": 887,
+      "fn": 0,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.001126,
+      "fpr_wilson_95_ci": [
+        0.000199,
+        0.006351
+      ],
+      "fnr": 0.0,
+      "fnr_wilson_95_ci": [
+        0.0,
+        0.003581
+      ],
+      "precision": 0.999065,
+      "recall": 1.0,
+      "f1": 0.999532,
+      "roc_auc": 0.999437,
+      "pr_auc": 0.999065,
+      "brier": 0.000511,
+      "ece": 0.000511
+    },
+    "v3.0.0-shadow": {
+      "threshold": 0.5,
+      "tp": 1064,
+      "fp": 0,
+      "tn": 888,
+      "fn": 5,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.004677,
+      "fnr_wilson_95_ci": [
+        0.001999,
+        0.010902
+      ],
+      "precision": 1.0,
+      "recall": 0.995323,
+      "f1": 0.997656,
+      "roc_auc": 0.999998,
+      "pr_auc": 0.999998,
+      "brier": 0.001632,
+      "ece": 0.004907
+    },
+    "v3.1.0-shadow": {
+      "threshold": 0.5,
+      "tp": 1065,
+      "fp": 0,
+      "tn": 888,
+      "fn": 4,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.003742,
+      "fnr_wilson_95_ci": [
+        0.001456,
+        0.009582
+      ],
+      "precision": 1.0,
+      "recall": 0.996258,
+      "f1": 0.998126,
+      "roc_auc": 0.99989,
+      "pr_auc": 0.999917,
+      "brier": 0.001404,
+      "ece": 0.004353
+    }
+  },
+  "phase5_18_cases": {
+    "v2.0.0": {
+      "fp": 1,
+      "fn": 1
+    },
+    "v3.0.0-shadow": {
+      "fp": 0,
+      "fn": 0
+    },
+    "v3.1.0-shadow": {
+      "fp": 0,
+      "fn": 0
+    }
+  },
+  "shared_hosting_17_fixtures": {
+    "v2.0.0": {
+      "fp": 7,
+      "fn": 0
+    },
+    "v3.0.0-shadow": {
+      "fp": 4,
+      "fn": 6
+    },
+    "v3.1.0-shadow": {
+      "fp": 5,
+      "fn": 5
+    }
+  },
+  "legitimate_shared_hosting_8_cases": {
+    "v2.0.0_fp": 7,
+    "v3.1.0_fp": 5,
+    "v3.1.0_max_prob": 0.9998
+  },
+  "five_fn_fixtures_analysis": [
+    {
+      "url": "https://signincorrect.framer.website/",
+      "v3_prob": 0.2651,
+      "v31_prob": 0.3661,
+      "fusion_url_only_verdict": "UNVERIFIED_INCOMPLETE",
+      "fusion_url_only_completeness": "incomplete",
+      "fusion_with_dom_verdict": "HIGH",
+      "fusion_with_dom_score": 75
+    },
+    {
+      "url": "https://www.slp.gdmaoka.com/",
+      "v3_prob": 0.2735,
+      "v31_prob": 0.3125,
+      "fusion_url_only_verdict": "UNVERIFIED_INCOMPLETE",
+      "fusion_url_only_completeness": "incomplete",
+      "fusion_with_dom_verdict": "HIGH",
+      "fusion_with_dom_score": 75
+    },
+    {
+      "url": "https://www.wlu.gdmaoka.com/",
+      "v3_prob": 0.2577,
+      "v31_prob": 0.2975,
+      "fusion_url_only_verdict": "UNVERIFIED_INCOMPLETE",
+      "fusion_url_only_completeness": "incomplete",
+      "fusion_with_dom_verdict": "HIGH",
+      "fusion_with_dom_score": 75
+    },
+    {
+      "url": "https://caixa.seuapoioempresarial.com/",
+      "v3_prob": 0.178,
+      "v31_prob": 0.0108,
+      "fusion_url_only_verdict": "SAFE",
+      "fusion_url_only_completeness": "partial",
+      "fusion_with_dom_verdict": "HIGH",
+      "fusion_with_dom_score": 75
+    },
+    {
+      "url": "https://ra-krxu.vercel.app/",
+      "v3_prob": 0.2804,
+      "v31_prob": 0.9968,
+      "fusion_url_only_verdict": "MEDIUM",
+      "fusion_url_only_completeness": "incomplete",
+      "fusion_with_dom_verdict": "MEDIUM",
+      "fusion_with_dom_score": 55
+    }
+  ]
+}

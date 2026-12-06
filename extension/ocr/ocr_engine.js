@@ -106,7 +106,7 @@
   }
 
   /**
-   * Decode QR code from raw RGBA image data.
+   * Decode QR code from raw RGBA image data (supports both light and dark-mode QR codes).
    */
   function decodeQR(imageData) {
     if (!imageData || !imageData.data || !imageData.width || !imageData.height) {
@@ -117,13 +117,100 @@
 
     try {
       const code = scanner(imageData.data, imageData.width, imageData.height, {
-        inversionAttempts: "dontInvert"
+        inversionAttempts: "attemptBoth"
       });
       return code ? code.data : null;
     } catch (e) {
       console.warn("[ScamOCR] QR decode error:", e);
       return null;
     }
+  }
+
+  /**
+   * Clean and normalize OCR text while preserving meaningful line breaks.
+   */
+  function cleanOcrText(rawText) {
+    if (!rawText || typeof rawText !== "string") return "";
+    return rawText
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .map((line) => line.replace(/[ \t]+/g, " ").trim())
+      .filter((line) => line.length > 0)
+      .join("\n")
+      .trim();
+  }
+
+  /**
+   * Preprocess a Canvas for higher-accuracy Tesseract LSTM OCR:
+   * - Upscales small screenshots so small fonts are legible
+   * - Detects dark-mode backgrounds and inverts to dark-on-light
+   * - Applies grayscale + contrast stretching
+   * - Adds a 16px white margin so edge characters are not clipped
+   */
+  function preprocessCanvasForOcr(sourceCanvas) {
+    if (typeof document === "undefined" || !sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) {
+      return sourceCanvas;
+    }
+
+    const srcW = sourceCanvas.width;
+    const srcH = sourceCanvas.height;
+    let scale = 1;
+    if (srcW < 1000) {
+      scale = Math.min(2.5, 1200 / srcW);
+    }
+    const maxDim = 2400;
+    if (srcW * scale > maxDim || srcH * scale > maxDim) {
+      scale = Math.min(maxDim / srcW, maxDim / srcH);
+    }
+
+    const scaledW = Math.max(1, Math.round(srcW * scale));
+    const scaledH = Math.max(1, Math.round(srcH * scale));
+    const pad = 16;
+
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = scaledW + pad * 2;
+    outCanvas.height = scaledH + pad * 2;
+    const ctx = outCanvas.getContext("2d");
+
+    // White border padding
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(sourceCanvas, pad, pad, scaledW, scaledH);
+
+    const imgData = ctx.getImageData(pad, pad, scaledW, scaledH);
+    const data = imgData.data;
+    const pixelCount = scaledW * scaledH;
+
+    // Pass 1: compute grayscale luminance & average brightness
+    let lumSum = 0;
+    const lums = new Uint8Array(pixelCount);
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      const lum = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+      lums[p] = lum;
+      lumSum += lum;
+    }
+    const avgLum = lumSum / Math.max(1, pixelCount);
+    const isDarkMode = avgLum < 110;
+
+    // Pass 2: invert if dark-mode, then apply contrast boost around midpoint 128
+    const contrast = 1.45;
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      let v = isDarkMode ? 255 - lums[p] : lums[p];
+      v = Math.round((v - 128) * contrast + 128);
+      if (v < 0) v = 0;
+      if (v > 255) v = 255;
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+
+    ctx.putImageData(imgData, pad, pad);
+    return outCanvas;
   }
 
   /**
@@ -235,15 +322,30 @@
       qrContent = decodeQR(imgData);
     }
 
-    // 6. Run OCR text extraction
-    onProgress({ status: "Extracting text locally with WebAssembly OCR...", progress: 0.4 });
+    // 6. Run OCR text extraction (with canvas preprocessing + fallback)
+    onProgress({ status: "Enhancing image & extracting text locally...", progress: 0.4 });
     try {
       const worker = await initWorker(options);
-      const recognizeTarget = canvas || imageSource;
-      const ocrResult = await worker.recognize(recognizeTarget);
+      const preprocessedCanvas = canvas ? preprocessCanvasForOcr(canvas) : null;
+      const primaryTarget = preprocessedCanvas || canvas || imageSource;
+      const ocrResult = await worker.recognize(primaryTarget);
       if (ocrResult?.data) {
-        extractedText = (ocrResult.data.text || "").trim();
+        extractedText = cleanOcrText(ocrResult.data.text || "");
         confidence = Math.round(ocrResult.data.confidence || 0);
+      }
+
+      // Fallback to raw canvas if preprocessed pass yielded low confidence or empty text
+      if (canvas && preprocessedCanvas && preprocessedCanvas !== canvas && (confidence < 45 || extractedText.length < 6)) {
+        onProgress({ status: "Retrying OCR with original contrast...", progress: 0.6 });
+        const rawResult = await worker.recognize(canvas);
+        if (rawResult?.data) {
+          const rawText = cleanOcrText(rawResult.data.text || "");
+          const rawConf = Math.round(rawResult.data.confidence || 0);
+          if (rawText.length > extractedText.length || rawConf > confidence) {
+            extractedText = rawText;
+            confidence = rawConf;
+          }
+        }
       }
     } catch (err) {
       console.warn("[ScamOCR] Local OCR recognition failed or unreadable:", err.message);
@@ -349,6 +451,8 @@
     initWorker,
     terminate,
     decodeQR,
+    preprocessCanvasForOcr,
+    cleanOcrText,
     scanImage
   };
 });

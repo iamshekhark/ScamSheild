@@ -66,12 +66,18 @@ test("Password reset workflow allows password recovery and login", async () => {
     { message: "Incorrect password. Please verify and try again." }
   );
 
-  // Request password reset
-  const req = await ScamAuth.requestPasswordReset("shekhar@example.com");
+  // Request password reset (offline unit mode without live SMTP dispatch)
+  const req = await ScamAuth.requestPasswordReset("shekhar@example.com", null);
   assert.ok(req.code);
 
-  // Reset password
-  await ScamAuth.resetPassword("shekhar@example.com", "newSecurePassword456");
+  // Incorrect verification code must be rejected
+  await assert.rejects(
+    async () => { await ScamAuth.resetPassword("shekhar@example.com", "newSecurePassword456", "000000", null); },
+    { message: /Incorrect verification code/ }
+  );
+
+  // Reset password with valid code
+  await ScamAuth.resetPassword("shekhar@example.com", "newSecurePassword456", req.code, null);
 
   // Verify new password logs in successfully
   const session = await ScamAuth.signIn("shekhar@example.com", "newSecurePassword456");

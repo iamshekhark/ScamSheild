@@ -1,0 +1,10 @@
+# ScamShield — Supabase Edge Function Deployment Matrix (`twrdubnndhgbqlaeeabl`)
+
+| Function Name | Local Status | Shared Dependencies | Required Env / Secrets | Auth & AuthZ | CORS | Hosted Verification | Classification |
+|---|---|---|---|---|---|---|---|
+| `extension-sync` | Untracked (`??`) | `_shared/cors.ts` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Bearer JWT (`getUser`) or scoped `x-extension-device-token` (`token_hash`) | `corsFor(req)` + `handleCors` | Cannot verify offline | **`DEPLOY_REQUIRED`** (after `20261202000000` migration) |
+| `inspect-website` | Modified (`AM`) | `_shared/cors.ts`, `detectionEngine.ts`, `geminiClient.ts` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY` (optional) | Bearer JWT / user-scoped | `handleCors` + `corsHeaders` | Cannot verify offline | **`DEPLOY_REQUIRED`** |
+| `generate-insights` | Modified (`M`) | `_shared/cors.ts`, `aiInsightsEngine.ts`, `shadowAiReviewer.ts` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY` | Bearer JWT (`auth.getUser(token)`) | `handleCors` + `corsHeaders` | Cannot verify offline | **`DEPLOY_REQUIRED`** |
+| `verify-payment-verification` | Added (`A`) | `_shared/cors.ts`, `authHelper.ts`, `paymentVerificationProviders.ts` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `PAYMENT_VERIFICATION_PROVIDER`, `PAYU_MERCHANT_KEY`, `PAYU_MERCHANT_SALT` | `getAuthenticatedUser` + 20 req/min rate limit | `handleCors` + `corsHeaders` | Cannot verify offline | **`DEPLOY_REQUIRED`** |
+| `analyze-scam`, `scan-email`, `verify-payment-risk`, `start-email-oauth`, `sync-email-account`, `disconnect-email-account`, `verify-email-code`, `resend-email-verification` | Modified (`M`/`A`) | `_shared/*` | Provider & Supabase secrets | User JWT / OAuth state | `_shared/cors.ts` | Cannot verify offline | **`NEEDS_MANUAL_VERIFICATION`** |
+| `request-email-verification` | Modified (`MM`) | `_shared/*` | Mail provider secrets | User JWT | `_shared/cors.ts` | Deployed in Phase 8.13 (re-verify diff) | **`ALREADY_DEPLOYED`** (verify diff) |

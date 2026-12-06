@@ -12,10 +12,20 @@ scamshield-extension/
 │   ├── manifest.json      Multi-browser configuration (Chrome, Edge, Brave, Firefox)
 │   ├── popup.html/css/js  Tabbed UI: Scanner, History, Account, Settings
 │   ├── rules.js           Deterministic Offline Detection Engine
+│   ├── ml_inference.js    Offline Browser ML Inference Engine (Zero Network)
+│   ├── models/            Synchronized Compact JSON ML Artifacts
 │   ├── auth.js            Supabase Auth Client & Session Manager
 │   ├── api.js             Service Layer with offline fallback
 │   ├── storage.js         Secure Chrome Storage Wrapper
 │   └── background.js      Context menus & toolbar security badge
+├── ml/                    Machine Learning Training & Evaluation Pipeline
+│   ├── datasets/raw/      Curated raw threat samples & reviewer overlays
+│   ├── datasets/processed/ Group-aware split datasets & manifest
+│   ├── training/          Python preparation, training, & parity verification
+│   ├── models/            Exported Python (.joblib) & compact JSON artifacts
+│   ├── reports/           Comprehensive evaluation reports & model card
+│   ├── README.md          ML pipeline guide & PowerShell commands
+│   └── MODEL_CARD.md      Detailed Model Card & Production Gate Audit
 ├── dashboard/             Web Insights Dashboard (React 18 + TypeScript + Vite)
 │   ├── src/components/    Overview, RiskAnalytics, AiInsights, ScanHistory, ProfileSettings
 │   └── src/lib/           Supabase client, types, and analytics services
@@ -91,6 +101,26 @@ supabase functions deploy generate-insights
 supabase functions deploy submit-feedback
 supabase functions deploy delete-account-data
 supabase functions deploy threat-check
+```
+
+---
+
+## 🤖 Machine Learning Pipeline & Offline Inference
+
+ScamShield combines deterministic security heuristics with local, offline character n-gram machine learning models:
+
+```powershell
+# 1. Prepare and validate datasets with group-aware leakage prevention
+py ml/training/prepare_datasets.py
+
+# 2. Train and evaluate classifiers, enforcing production activation gates
+py ml/training/train.py
+
+# 3. Verify Python vs JavaScript mathematical parity (<0.0001 divergence)
+py ml/training/verify_parity.py
+
+# 4. Run automated ML test suites
+node --test tests/ml_dataset_pipeline.test.js tests/ml_browser_inference.test.js tests/ml_hybrid_integration.test.js
 ```
 
 ---

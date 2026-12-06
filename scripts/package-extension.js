@@ -205,6 +205,16 @@ function packageExtension() {
 
   const zip = new SimpleZip();
   const files = collectFiles(EXT_DIR);
+
+  // Security Audit on Extension Files
+  const { scanFile } = require("./secret-scanner");
+  for (const f of files) {
+    const scanResult = scanFile(f.fullPath, f.relPath);
+    if (!scanResult.valid) {
+      throw new Error(`CRITICAL_EXTENSION_SECURITY_LEAK: ${scanResult.reason}`);
+    }
+  }
+
   const manifestReport = {
     name: manifest.name,
     version: manifest.version,

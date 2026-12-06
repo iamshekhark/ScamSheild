@@ -1,0 +1,83 @@
+{
+  "metadata": {
+    "dataset_name": "ScamShield Phase 7.5 False Positive & FRR Regression Dataset",
+    "provenance": "Controlled synthetic & historical regression fixtures (non-production)",
+    "note": "Explicitly separates legitimate hard-negatives from malicious controls; never fabricates human-reviewed real-world labels."
+  },
+  "website": {
+    "legitimate": [
+      { "id": "web-legit-01", "url": "https://account.amazon.jobs/en/login", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "web-legit-02", "url": "https://www.amazon.jobs/en/teams", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "web-legit-03", "url": "https://passport.amazon.jobs/oauth/callback", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "web-legit-04", "url": "https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=amz&redirect_uri=https%3A%2F%2Faccount.amazon.jobs%2Fcb", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "web-legit-05", "url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=123&response_type=code", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-06", "url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=123&response_type=code", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-07", "url": "https://securegw.paytm.in/order/process", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-08", "url": "https://www.irctc.co.in/nget/train-search", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-09", "url": "https://netbanking.hdfcbank.com/netbanking/", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-10", "url": "https://checkout.razorpay.com/v1/checkout.js", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-11", "url": "https://www.indiapost.gov.in/VAS/Pages/IndiaPostHome.aspx", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-12", "url": "https://support.mozilla.org/en-US/kb/firefox-security", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-13", "url": "https://ocw.mit.edu/courses/electrical-engineering-and-computer-science/", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-14", "url": "https://f-droid.org/en/packages/", "source": "historical_regression", "label": "legitimate" },
+      { "id": "web-legit-15", "url": "https://appleid.apple.com/auth/authorize?client_id=app&response_type=code", "source": "synthetic_hard_negative", "label": "legitimate" }
+    ],
+    "malicious": [
+      { "id": "web-mal-01", "url": "https://amazon.jobs.example.com/login", "source": "synthetic_control", "label": "malicious" },
+      { "id": "web-mal-02", "url": "https://amazon-login.example.com/verify", "source": "synthetic_control", "label": "malicious" },
+      { "id": "web-mal-03", "url": "https://amaz0n.jobs.example.com/auth", "source": "synthetic_control", "label": "malicious" },
+      { "id": "web-mal-04", "url": "https://microsoft-support-alert.xyz/fix", "source": "synthetic_control", "label": "malicious" },
+      { "id": "web-mal-05", "url": "https://paytm-kyc-update.top/verify", "source": "synthetic_control", "label": "malicious" },
+      { "id": "web-mal-06", "url": "https://hdfcbank-kyc-alert.xyz/login", "source": "synthetic_control", "label": "malicious" },
+      { "id": "web-mal-07", "url": "http://192.168.1.50/amazon/login", "source": "synthetic_control", "label": "malicious" },
+      { "id": "web-mal-08", "url": "https://xn--pypal-4ve.com/signin", "source": "synthetic_control", "label": "malicious" }
+    ]
+  },
+  "email": {
+    "legitimate": [
+      { "id": "email-legit-01", "sender": "HDFC Bank <alerts@hdfcbank.com>", "subject": "Security Alert: Login from new device", "body": "We noticed a login to your account. If this was not you, urgent action is recommended via our official app. Never share your OTP or password.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "email-legit-02", "sender": "Amazon Jobs <no-reply@amazon.jobs>", "subject": "Your application status update", "body": "Thank you for applying. Sign in at https://account.amazon.jobs to view your interview schedule.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "email-legit-03", "sender": "IRCTC <ticketadmin@irctc.co.in>", "subject": "Booking Confirmation PNR 2345678901", "body": "Your e-ticket is confirmed. Visit https://www.irctc.co.in for details. Never share your OTP with anyone.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "email-legit-04", "sender": "Paytm <no-reply@paytm.com>", "subject": "Payment Receipt #9821", "body": "Your payment of Rs. 450 was received. Never share your UPI PIN or OTP.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "email-legit-05", "sender": "India Post <noreply@indiapost.gov.in>", "subject": "Parcel Dispatch Notice", "body": "Your parcel has been dispatched. Track at https://www.indiapost.gov.in . No extra fee is payable at delivery.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "email-legit-06", "sender": "GitHub <noreply@github.com>", "subject": "New OAuth application authorized", "body": "A new login occurred. Urgent action: if you did not authorize this, revoke it in settings.", "source": "synthetic_hard_negative", "label": "legitimate" }
+    ],
+    "malicious": [
+      { "id": "email-mal-01", "sender": "Paytm Support <alerts@paytm-verify.xyz>", "subject": "Account suspended today", "body": "Your account will be terminated. Share your OTP and verify KYC at http://paytm-verify.xyz/kyc", "source": "synthetic_control", "label": "malicious" },
+      { "id": "email-mal-02", "sender": "HDFC KYC <kyc@hdfc-update.top>", "subject": "Urgent action: account blocked today", "body": "Confirm password and enter OTP immediately at https://hdfc-update.top/login", "source": "synthetic_control", "label": "malicious" },
+      { "id": "email-mal-03", "sender": "Billing <debt@invoice-pay.xyz>", "subject": "Invoice #8841 overdue", "body": "Remit funds via wire transfer or bitcoin wallet today to avoid legal action.", "source": "synthetic_control", "label": "malicious" },
+      { "id": "email-mal-04", "sender": "Amazon Security <sec@amaz0n-alert.click>", "subject": "Unusual sign-in", "body": "Your Amazon account is suspended. Click https://amaz0n-alert.click/restore", "source": "synthetic_control", "label": "malicious" }
+    ]
+  },
+  "message": {
+    "legitimate": [
+      { "id": "msg-legit-01", "text": "Your OTP is 482910 for HDFC Bank NetBanking login. Do not share your OTP with anyone.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "msg-legit-02", "text": "Enter OTP 918273 on the official Paytm app to complete your checkout of Rs. 500.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "msg-legit-03", "text": "Your India Post parcel #IN882192 is out for delivery today. No extra fee or customs duty is payable.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "msg-legit-04", "text": "Your Amazon package has been released from customs and will arrive tomorrow.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "msg-legit-05", "text": "INR 1,250.00 debited from A/c XX4321 via UPI Ref 412345678901. If not done by you, call 1800-202-6161.", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "msg-legit-06", "text": "IRCTC alert: Train 12951 booking confirmed. Show SMS at boarding.", "source": "synthetic_hard_negative", "label": "legitimate" }
+    ],
+    "malicious": [
+      { "id": "msg-mal-01", "text": "Your HDFC KYC is expired. Share your OTP 482910 with our agent or click https://hdfc-kyc.xyz", "source": "synthetic_control", "label": "malicious" },
+      { "id": "msg-mal-02", "text": "India Post parcel held at customs. Pay release fee Rs 49 at https://indiapost-fee.top", "source": "synthetic_control", "label": "malicious" },
+      { "id": "msg-mal-03", "text": "Install AnyDesk remote support app now to receive your Rs 5000 cashback refund.", "source": "synthetic_control", "label": "malicious" },
+      { "id": "msg-mal-04", "text": "Part-time job earn Rs 5000 daily on YouTube like and subscribe prepaid task.", "source": "synthetic_control", "label": "malicious" },
+      { "id": "msg-mal-05", "text": "Electricity connection will be disconnected tonight. Call 9876543210 immediately.", "source": "synthetic_control", "label": "malicious" }
+    ]
+  },
+  "payment": {
+    "legitimate": [
+      { "id": "pay-legit-01", "type": "upi_id", "input": "merchant@okhdfcbank", "source": "historical_regression", "label": "legitimate" },
+      { "id": "pay-legit-02", "type": "upi_id", "input": "swiggy@icici", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "pay-legit-03", "type": "qr", "input": "upi://pay?pa=zomato@okaxis&pn=Zomato%20Order&am=299&tn=Order%20Payment", "source": "synthetic_hard_negative", "label": "legitimate" },
+      { "id": "pay-legit-04", "type": "screenshot", "input": "Payment Successful Rs 450 Paid to Swiggy UPI Ref No 412345678901", "source": "historical_regression", "label": "legitimate" }
+    ],
+    "malicious": [
+      { "id": "pay-mal-01", "type": "upi_id", "input": "refund-desk-paytm@ybl", "source": "historical_regression", "label": "malicious" },
+      { "id": "pay-mal-02", "type": "qr", "input": "upi://pay?pa=claim@ybl&pn=Refund&am=5000&tn=Enter%20PIN%20to%20receive%20money", "source": "historical_regression", "label": "malicious" },
+      { "id": "pay-mal-03", "type": "screenshot", "input": "Payment Successful Rs 5000 Paid to Merchant", "source": "historical_regression", "label": "malicious" },
+      { "id": "pay-mal-04", "type": "message", "input": "Your settlement is confirmed! Share OTP to receive refund immediately.", "source": "synthetic_control", "label": "malicious" }
+    ]
+  }
+}

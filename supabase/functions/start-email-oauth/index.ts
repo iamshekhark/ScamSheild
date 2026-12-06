@@ -4,7 +4,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { corsHeaders, handleCors } from "../_shared/cors.ts";
+import { corsFor, handleCors } from "../_shared/cors.ts";
 import { getAuthenticatedUser } from "../_shared/authHelper.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -21,6 +21,7 @@ const ALLOWED_REDIRECT_ORIGINS = [
   "http://localhost:3000",
   "http://127.0.0.1:5173",
   "http://127.0.0.1:5174",
+  "http://127.0.0.1:3000",
   "chrome-extension://",
   "https://scamshield.local",
   DASHBOARD_ORIGIN,
@@ -31,7 +32,16 @@ serve(async (req) => {
   const corsRes = handleCors(req);
   if (corsRes) return corsRes;
 
+  const responseCors = corsFor(req);
+
   try {
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+      return new Response(JSON.stringify({ error: "Server configuration error: Supabase credentials missing in Edge Function environment" }), {
+        status: 500,
+        headers: { ...responseCors, "Content-Type": "application/json" }
+      });
+    }
+
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     // 1. Authenticate user: Only authenticated users can initiate an OAuth handshake
@@ -39,7 +49,7 @@ serve(async (req) => {
     if (!authUser?.id) {
       return new Response(JSON.stringify({ error: "Unauthorized: Active user session required to connect email account" }), {
         status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" }
+        headers: { ...responseCors, "Content-Type": "application/json" }
       });
     }
 
@@ -48,7 +58,7 @@ serve(async (req) => {
     if (!provider || !["gmail", "outlook"].includes(provider)) {
       return new Response(JSON.stringify({ error: "Unsupported provider. Must be 'gmail' or 'outlook'" }), {
         status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" }
+        headers: { ...responseCors, "Content-Type": "application/json" }
       });
     }
 
@@ -71,13 +81,13 @@ serve(async (req) => {
       if (!isAllowed) {
         return new Response(JSON.stringify({ error: "Invalid redirect URI: Origin is not in the allowlist" }), {
           status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" }
+          headers: { ...responseCors, "Content-Type": "application/json" }
         });
       }
     } catch {
       return new Response(JSON.stringify({ error: "Malformed redirectUri parameter" }), {
         status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" }
+        headers: { ...responseCors, "Content-Type": "application/json" }
       });
     }
 
@@ -93,7 +103,7 @@ serve(async (req) => {
         error: `OAuth credentials for ${provider.toUpperCase()} are not yet configured on the server. Please configure ${missingKeys} in Supabase project secrets or environment.`
       }), {
         status: 503,
-        headers: { ...corsHeaders, "Content-Type": "application/json" }
+        headers: { ...responseCors, "Content-Type": "application/json" }
       });
     }
 
@@ -134,7 +144,7 @@ serve(async (req) => {
       console.error("[start-email-oauth] Failed to record pending transaction:", txErr);
       return new Response(JSON.stringify({ error: "Failed to initialize secure OAuth transaction record" }), {
         status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" }
+        headers: { ...responseCors, "Content-Type": "application/json" }
       });
     }
 
@@ -196,12 +206,12 @@ serve(async (req) => {
         : "ScamShield requests 'Mail.Read' to inspect incoming Outlook messages for scam patterns with zero write privileges."
     }), {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" }
+      headers: { ...responseCors, "Content-Type": "application/json" }
     });
   } catch (err) {
     return new Response(JSON.stringify({ error: err instanceof Error ? err.message : "Failed to generate OAuth URL" }), {
       status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" }
+      headers: { ...responseCors, "Content-Type": "application/json" }
     });
   }
 });

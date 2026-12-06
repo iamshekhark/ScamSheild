@@ -1,0 +1,148 @@
+{
+  "model_version": "website-content-model-v1.2.0",
+  "tuned_threat_threshold": 0.5,
+  "test_metrics": {
+    "accuracy": 0.9966,
+    "macro_precision": 0.6645,
+    "macro_recall": 0.6648,
+    "macro_f1": 0.6646,
+    "per_class": {
+      "legitimate": {
+        "precision": 0.9968,
+        "recall": 0.9981,
+        "f1": 0.9974,
+        "support": 3134
+      },
+      "phishing": {
+        "precision": 0.9966,
+        "recall": 0.9963,
+        "f1": 0.9965,
+        "support": 2961
+      },
+      "scam": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      }
+    },
+    "fpr": 0.001914,
+    "fpr_wilson_95_ci": [
+      0.000878,
+      0.004171
+    ],
+    "fp_numerator": 6,
+    "fp_denominator": 3134,
+    "fnr": 0.003373,
+    "fn_numerator": 10,
+    "fn_denominator": 2965,
+    "roc_auc": 0.9993,
+    "pr_auc": 0.9979,
+    "latency_ms_per_sample": 0.066,
+    "model_size_mb": 0.1874,
+    "confusion_matrix": {
+      "labels": [
+        "legitimate",
+        "phishing",
+        "scam"
+      ],
+      "matrix": [
+        [
+          3128,
+          6,
+          0
+        ],
+        [
+          10,
+          2950,
+          1
+        ],
+        [
+          0,
+          4,
+          0
+        ]
+      ]
+    },
+    "calibration": {
+      "brier_score": 0.0063,
+      "ece": 0.003,
+      "nll": 0.04,
+      "reliability_bins": [
+        {
+          "bin": "0.6-0.7",
+          "count": 1,
+          "avg_confidence": 0.6865,
+          "empirical_accuracy": 0.0,
+          "gap": 0.6865
+        },
+        {
+          "bin": "0.7-0.8",
+          "count": 6,
+          "avg_confidence": 0.7438,
+          "empirical_accuracy": 0.5,
+          "gap": 0.2438
+        },
+        {
+          "bin": "0.8-0.9",
+          "count": 1,
+          "avg_confidence": 0.8875,
+          "empirical_accuracy": 0.0,
+          "gap": 0.8875
+        },
+        {
+          "bin": "0.9-1.0",
+          "count": 6091,
+          "avg_confidence": 0.9999,
+          "empirical_accuracy": 0.9974,
+          "gap": 0.0025
+        }
+      ]
+    }
+  },
+  "fp_urls": [
+    "https://secure.paytmpayments.com/theia/api/v1/showPaymentPage",
+    "https://eu-1-id5-sync.com/",
+    "https://ssl-images-amazon.com/",
+    "https://www.amazon.in/gp/bestsellers",
+    "https://app-analytics-services-att.com/",
+    "https://xn--18-3qi3cza3b2a2dxc4b9a.com/"
+  ],
+  "artifact": {
+    "model_version": "website-content-model-v1.2.0",
+    "task": "website_content",
+    "model_type": "Hybrid_URL_Content_Structured_LR",
+    "artifact_path": "artifacts/website_model_website-content-model-v1.2.0.joblib",
+    "artifact_sha256": "16e7f4b91044e91b4d8b1ae9103c90a075bcc288f88c68d8bcd630c112d8d6dd",
+    "artifact_size_bytes": 196454,
+    "dataset_version": "5.1.0",
+    "preprocessing_version": "website-prep-v1.1.0",
+    "training_config": {
+      "seed": 42,
+      "tuned_threat_threshold": 0.5
+    },
+    "metrics": {
+      "accuracy": 0.9966,
+      "macro_f1": 0.6646,
+      "fpr": 0.001914
+    },
+    "calibration": {
+      "method": "isotonic",
+      "temperature": 1.0,
+      "uncertainty_threshold": 0.55,
+      "calibrated": true
+    },
+    "dependencies": {
+      "python_version": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+      "python_version_tuple": [
+        3,
+        14,
+        6
+      ],
+      "sklearn_version": "1.9.1",
+      "joblib_version": "1.6.0"
+    },
+    "trained_at": "2026-11-26T10:40:18.933722+00:00",
+    "production_active": false
+  }
+}

@@ -4,15 +4,27 @@
   "description": "ScamShield — Autonomous Cyber Fraud Defense: Chrome Extension MV3, Dark SOC Dashboard & Supabase Cloud",
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "test:ocr": "node --test tests/ocr_engine.test.js",
+    "test:browser": "node --test tests/browser_qa_chrome.test.js",
     "test:phase2:supabase": "node --test tests/supabase_phase2_live.test.js",
     "test:mail": "node --test tests/mail_service.test.js",
     "start:mail": "npm --prefix mail-service start",
     "dev:dashboard": "npm --prefix dashboard run dev",
-    "check": "node --check extension/popup.js extension/rules.js extension/api.js extension/auth.js extension/storage.js extension/background.js",
+    "check": "node --check extension/popup.js extension/rules.js extension/api.js extension/auth.js extension/storage.js extension/background.js extension/ml_inference.js extension/ocr/ocr_engine.js",
     "package:extension": "node scripts/package-extension.js",
     "package:source": "node scripts/package-source-release.js",
     "build:dashboard": "npm --prefix dashboard run build",
+    "validate:env": "node scripts/validate-env.js",
     "build": "npm run build:dashboard && npm run package:extension && npm run package:source"
+  },
+  "workspaces": [
+    "dashboard",
+    "mail-service"
+  ],
+  "devDependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "nodemailer": "^6.9.13"
   },
   "keywords": [
     "cybersecurity",
@@ -23,5 +35,9 @@
     "soc-dashboard"
   ],
   "author": "ScamShield Team",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "jsqr": "^1.4.0",
+    "tesseract.js": "^7.0.0"
+  }
 }

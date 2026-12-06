@@ -46,6 +46,6 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_SUPABASE_URL
-        value: https://twrdubnndhgbqlaeeabl.supabase.co
+        sync: false
       - key: VITE_SUPABASE_ANON_KEY
-        value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR3cmR1Ym5uZGhnYnFsYWVlYWJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2NjM2MzgsImV4cCI6MjA4OTIzOTYzOH0.fEcGaBRyXY1ke8byd74XddM0zmBWQ5FWyH4u8eJgTs0
+        sync: false

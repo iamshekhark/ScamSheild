@@ -1,0 +1,299 @@
+{
+  "manifest": {
+    "task": "website_content",
+    "dataset_version": "5.1.0",
+    "created_at": "2026-11-26T10:27:50.024719+00:00",
+    "grouping_strategy": "public_suffix_list_registrable_domain",
+    "deduplication": {
+      "input_total": 12368,
+      "exact_dups_removed": 22,
+      "near_dups_removed": 148,
+      "deduplicated_total": 12198
+    },
+    "zero_domain_leakage": {
+      "train_val_overlap": 0,
+      "train_test_overlap": 0,
+      "val_test_overlap": 0
+    },
+    "splits": {
+      "train": {
+        "count": 4270,
+        "classes": {
+          "legitimate": 1919,
+          "phishing": 2349,
+          "scam": 2
+        },
+        "sources": {
+          "tranco_top_1m": 1915,
+          "mitchellkrogza_phishing": 2249,
+          "openphish_feed": 91,
+          "scamshield_website_curated_v5_1": 8,
+          "verified_review": 4,
+          "human_review_queue": 3
+        },
+        "synthetic_html_count": 8,
+        "real_external_url_count": 4262
+      },
+      "validation": {
+        "count": 1829,
+        "classes": {
+          "legitimate": 975,
+          "phishing": 854
+        },
+        "sources": {
+          "tranco_top_1m": 970,
+          "mitchellkrogza_phishing": 808,
+          "openphish_feed": 42,
+          "scamshield_website_curated_v5_1": 7,
+          "verified_review": 1,
+          "human_review_queue": 1
+        },
+        "synthetic_html_count": 7,
+        "real_external_url_count": 1822
+      },
+      "test": {
+        "count": 6099,
+        "classes": {
+          "legitimate": 3134,
+          "phishing": 2961,
+          "scam": 4
+        },
+        "sources": {
+          "tranco_top_1m": 3113,
+          "mitchellkrogza_phishing": 2797,
+          "openphish_feed": 158,
+          "scamshield_website_curated_v5_1": 25,
+          "human_review_queue": 4,
+          "verified_review": 2
+        },
+        "synthetic_html_count": 25,
+        "real_external_url_count": 6074
+      }
+    }
+  },
+  "candidates": [
+    {
+      "name": "Hybrid_URL_Content_Structured_LR",
+      "train_seconds": 0.1944,
+      "tuned_threat_threshold": 0.5,
+      "calibration_method": "isotonic",
+      "val_metrics": {
+        "accuracy": 0.9995,
+        "macro_f1": 0.9995,
+        "val_fpr_at_tuned_thr": 0.001
+      }
+    },
+    {
+      "name": "TFIDF_LogisticRegression",
+      "train_seconds": 0.1098,
+      "tuned_threat_threshold": 0.55,
+      "calibration_method": "isotonic",
+      "val_metrics": {
+        "accuracy": 0.9863,
+        "macro_f1": 0.9863,
+        "val_fpr_at_tuned_thr": 0.0082
+      }
+    },
+    {
+      "name": "TFIDF_LinearSVM",
+      "train_seconds": 0.0513,
+      "tuned_threat_threshold": 0.6,
+      "calibration_method": "isotonic",
+      "val_metrics": {
+        "accuracy": 0.9902,
+        "macro_f1": 0.6603,
+        "val_fpr_at_tuned_thr": 0.0051
+      }
+    },
+    {
+      "name": "Structured_HistGradientBoosting",
+      "train_seconds": 0.3828,
+      "tuned_threat_threshold": 0.6,
+      "calibration_method": "isotonic",
+      "val_metrics": {
+        "accuracy": 0.994,
+        "macro_f1": 0.994,
+        "val_fpr_at_tuned_thr": 0.0062
+      }
+    },
+    {
+      "name": "Structured_RandomForest",
+      "train_seconds": 0.2635,
+      "tuned_threat_threshold": 0.65,
+      "calibration_method": "isotonic",
+      "val_metrics": {
+        "accuracy": 0.9995,
+        "macro_f1": 0.9995,
+        "val_fpr_at_tuned_thr": 0.0
+      }
+    }
+  ],
+  "selected": "Structured_RandomForest",
+  "calibration_method": "isotonic",
+  "tuned_threat_threshold": 0.65,
+  "test_metrics": {
+    "accuracy": 0.9966,
+    "macro_precision": 0.7981,
+    "macro_recall": 0.8312,
+    "macro_f1": 0.8128,
+    "per_class": {
+      "legitimate": {
+        "precision": 0.9955,
+        "recall": 0.9994,
+        "f1": 0.9975,
+        "support": 3134
+      },
+      "phishing": {
+        "precision": 0.9986,
+        "recall": 0.9943,
+        "f1": 0.9964,
+        "support": 2961
+      },
+      "scam": {
+        "precision": 0.4,
+        "recall": 0.5,
+        "f1": 0.4444,
+        "support": 4
+      }
+    },
+    "roc_auc": 0.9983,
+    "pr_auc": 0.9979,
+    "fpr": 0.000638,
+    "fpr_wilson_95_ci": [
+      0.000175,
+      0.002324
+    ],
+    "fp_numerator": 2,
+    "fp_denominator": 3134,
+    "fnr": 0.004722,
+    "fn_numerator": 14,
+    "fn_denominator": 2965,
+    "latency_ms_per_sample": 0.0256,
+    "model_size_mb": 0.1206,
+    "confusion_matrix": {
+      "labels": [
+        "legitimate",
+        "phishing",
+        "scam"
+      ],
+      "matrix": [
+        [
+          3132,
+          2,
+          0
+        ],
+        [
+          14,
+          2944,
+          3
+        ],
+        [
+          0,
+          2,
+          2
+        ]
+      ]
+    },
+    "calibration": {
+      "brier_score": 0.0057,
+      "ece": 0.0024,
+      "nll": 0.0361,
+      "reliability_bins": [
+        {
+          "bin": "0.4-0.5",
+          "count": 1,
+          "avg_confidence": 0.4878,
+          "empirical_accuracy": 1.0,
+          "gap": 0.5122
+        },
+        {
+          "bin": "0.5-0.6",
+          "count": 10,
+          "avg_confidence": 0.5533,
+          "empirical_accuracy": 0.5,
+          "gap": 0.0533
+        },
+        {
+          "bin": "0.6-0.7",
+          "count": 5,
+          "avg_confidence": 0.6503,
+          "empirical_accuracy": 0.6,
+          "gap": 0.0503
+        },
+        {
+          "bin": "0.7-0.8",
+          "count": 1,
+          "avg_confidence": 0.7087,
+          "empirical_accuracy": 0.0,
+          "gap": 0.7087
+        },
+        {
+          "bin": "0.8-0.9",
+          "count": 1,
+          "avg_confidence": 0.8696,
+          "empirical_accuracy": 1.0,
+          "gap": 0.1304
+        },
+        {
+          "bin": "0.9-1.0",
+          "count": 6081,
+          "avg_confidence": 0.9999,
+          "empirical_accuracy": 0.9979,
+          "gap": 0.0021
+        }
+      ]
+    }
+  },
+  "curated_html_test_subset": {
+    "count": 25,
+    "accuracy": 0.8,
+    "legitimate_fp_numerator": 0,
+    "legitimate_fp_denominator": 17
+  },
+  "temporal_generalization": {
+    "count": 5,
+    "earliest_reviewed_at": "2026-10-31T21:00:00Z",
+    "latest_reviewed_at": "2026-10-31T21:00:00Z",
+    "accuracy": 1.0
+  },
+  "artifact": {
+    "model_version": "website-content-model-v1.1.0",
+    "task": "website_content",
+    "model_type": "Structured_RandomForest",
+    "artifact_path": "artifacts/website_model_website-content-model-v1.1.0.joblib",
+    "artifact_sha256": "29d922b17bb0233eaf0abaa86701245ad7727750577d069da9ced7e46c67a39a",
+    "artifact_size_bytes": 126471,
+    "dataset_version": "5.1.0",
+    "preprocessing_version": "website-prep-v1.1.0",
+    "training_config": {
+      "seed": 42,
+      "train": 4270,
+      "val": 1829,
+      "test": 6099,
+      "tuned_threat_threshold": 0.65
+    },
+    "metrics": {
+      "accuracy": 0.9995,
+      "macro_f1": 0.9995,
+      "val_fpr_at_tuned_thr": 0.0
+    },
+    "calibration": {
+      "method": "isotonic",
+      "temperature": 1.0,
+      "uncertainty_threshold": 0.55,
+      "calibrated": true
+    },
+    "dependencies": {
+      "python_version": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+      "python_version_tuple": [
+        3,
+        14,
+        6
+      ],
+      "sklearn_version": "1.9.1",
+      "joblib_version": "1.6.0"
+    },
+    "trained_at": "2026-11-26T10:27:53.512730+00:00",
+    "production_active": false
+  }
+}

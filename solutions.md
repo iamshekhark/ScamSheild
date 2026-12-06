@@ -172,3 +172,69 @@ This file documents implemented architectural designs, cryptographic standards, 
   - **Elimination of Fabricated Metrics:** Removed artificial `+12.4% ▲` trend chips and placeholder threat flags.
   - **Evidence-Based Empty States:** Replaced misleading fallback that presented empty scan histories as "Safe Traffic". The empty state explicitly informs users: *"An empty history does not indicate that traffic is safe."*
   - **Semantic CSS Variables:** Refactored inline hardcoded hex colors to use semantic CSS variables (`var(--text-main)`, `var(--text-dim)`).
+
+---
+
+## 14. Hybrid Machine Learning Pipeline & Offline Browser Inference Architecture
+
+* **Multi-Task Classification Scope:**
+  - **URL Task:** `phishing`, `malicious`, `suspicious`, `legitimate`.
+  - **Text & Email Task:** `scam`, `phishing`, `spam`, `legitimate`.
+  - **Payment Task:** `fraudulent payment request`, `suspicious payment request`, `legitimate payment request`.
+
+* **Dataset Preparation & Zero-Leakage Splitting (`ml/training/prepare_datasets.py`):**
+  - Group-aware train/test splitting: Groups URLs strictly by registrable domain (`eTLD+1`) and text/payments by normalized structural template hashes. Train and test sets share zero overlapping groups, mathematically preventing data leakage.
+  - Multi-source integration: Merges base raw samples with independent analyst review overlays (`verified_samples.json`) without mutating raw baseline fixtures.
+  - Generates cross-language formats: Outputs both `.json` and `.csv` datasets alongside `dataset_manifest.json` tracking imbalance ratios and class distributions.
+
+* **Deterministic Local Model Training (`ml/training/train.py`):**
+  - Character n-gram feature extraction: `analyzer='char_wb'`, `ngram_range=(3, 5)`, `max_features=2500`, `norm='l2'`, `lowercase=True`.
+  - Classifier: `LogisticRegression(class_weight='balanced', solver='lbfgs', max_iter=1000, random_state=42)`.
+  - Production Gate Enforcement: Models are gated on $\ge 1,000$ reviewed samples/class and macro F1 $\ge 0.90$. Models with insufficient sample size default to `activation_status: "disabled_insufficient_sample_size"` (`is_production_ready: false`).
+  - Dual Export: Saves Python `.joblib` model bundles and compact browser `.json` artifacts (<170 KB) with embedded vocabularies, IDF vectors, coefficients, intercepts, and safety metadata.
+
+* **Pure JavaScript Offline Browser Inference (`extension/ml_inference.js`):**
+  - Zero external network dependencies, pure linear algebra and character n-gram extraction.
+  - Mathematical parity with Python scikit-learn verified via `ml/training/verify_parity.py` (maximum probability divergence $\le 0.00005$).
+  - Fail-closed gate enforcement: Unverified models return `{ available: false }` unless caller explicitly specifies `allowExperimental: true`.
+  - Explainability: Extracts top 5 contributing character n-grams with per-feature positive contribution weights.
+
+* **Hybrid Evidence Combiner & Safety Invariant Floor (`extension/rules.js`):**
+  - **Severity Floor Invariant:** Machine learning predictions can NEVER downgrade or suppress an existing `HIGH` or `CRITICAL` deterministic rule finding.
+  - Transparent Evidence Distinction: Rule indicators and ML predictions are displayed as distinct evidence items (`[RULE]` vs `[ML Model]`), with model confidence explicitly reported.
+  - Fail-safe Degradation: If ML models are missing, disabled, or encounter deserialization errors, the detection engine transparently runs deterministic heuristic rules with zero crash.
+
+
+---
+
+## Solution 13: Task-Specific Threat Mapping & Label Harmonization
+1. Created `TASK_THREAT_CONFIG` in [`extension/rules.js`](file:///c:/vs%20code/scamshield-extension/extension/rules.js) mapping task-specific threat labels:
+   - `url`: `phishing` (HIGH/CRITICAL), `malicious` (HIGH/CRITICAL), `suspicious` (MEDIUM), `legitimate` (SAFE).
+   - `text_email`: `scam` (HIGH/CRITICAL), `phishing` (HIGH/CRITICAL), `spam` (LOW/MEDIUM), `legitimate` (SAFE).
+   - `payment`: `fraudulent` (HIGH/CRITICAL), `suspicious` (MEDIUM), `legitimate` (SAFE).
+2. Explicitly prevented `fraudulent` and `spam` from being classified as non-threats.
+3. Guaranteed the Rule Severity Floor: ML can never downgrade a rule-based HIGH or CRITICAL finding.
+
+---
+
+## Solution 14: Manifest V3 Dual-Context Model Loading & Dynamic Runtime Status UI
+1. Background Context: [`extension/background.js`](file:///c:/vs%20code/scamshield-extension/extension/background.js) safely preloads all three models (`url`, `text_email`, `payment`) via `chrome.runtime.getURL` and listens for `GET_ML_STATUS` messages.
+2. Metadata & Version Tracking: Added `getModelStatus()` and `getAllModelStatuses()` in [`extension/ml_inference.js`](file:///c:/vs%20code/scamshield-extension/extension/ml_inference.js) validating semantic version format (`v2.0.0`) and tracking load timestamps and errors.
+3. Popup UI Context: Added a dynamic status grid in [`extension/popup.html`](file:///c:/vs%20code/scamshield-extension/extension/popup.html) and [`extension/popup.js`](file:///c:/vs%20code/scamshield-extension/extension/popup.js) rendering actual runtime statuses:
+   - URL, Email, Payment individual model badges (`Production Active`, `Experimental Active`, `Gate Locked (Shadow)`, `Unavailable`).
+   - Active mode summary, model versions, and last sync timestamp.
+   - Fail-safe offline operation without network requirements.
+
+---
+
+## Solution 15: Public Suffix List Domain Grouping
+1. Implemented `extract_registrable_domain` in [`ml/training/prepare_datasets.py`](file:///c:/vs%20code/scamshield-extension/ml/training/prepare_datasets.py) incorporating Mozilla Public Suffix List multi-part ccTLDs.
+2. Verified against `example.com`, `example.co.uk`, `example.com.au`, `subdomain.example.co.in`, and `suspicious-example.com`.
+3. Enforced 100% disjoint groups across train and test partitions to eliminate data leakage.
+
+---
+
+## Solution 16: Dynamic Production Activation Gate & Synchronized Reports
+1. Updated [`ml/training/train.py`](file:///c:/vs%20code/scamshield-extension/ml/training/train.py) with dynamic gate auditing 8 criteria.
+2. Models failing any criteria remain safely locked in experimental/shadow mode.
+3. Synchronized all outputs (`dataset_manifest.json`, `model_manifest.json`, `reports/*_evaluation.json`, `reports/*_evaluation.md`, and `MODEL_CARD.md`) from the exact same training execution.

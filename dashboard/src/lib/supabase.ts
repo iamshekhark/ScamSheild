@@ -9,6 +9,60 @@ export const isLiveSupabaseConfigured = Boolean(
   envKey &&
   envKey !== "your-anon-key"
 );
+export const AUTH_TIMEOUT_MS = 8000;
+export const DATA_TIMEOUT_MS = 8000;
+export const EDGE_FUNCTION_TIMEOUT_MS = 45000;
+
+export function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+  const timeoutMs = urlStr.includes("/functions/v1/") ? EDGE_FUNCTION_TIMEOUT_MS : AUTH_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  if (init?.signal) {
+    if (init.signal.aborted) {
+      controller.abort();
+    } else {
+      init.signal.addEventListener("abort", () => controller.abort(), { once: true });
+    }
+  }
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
+export function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(message));
+    }, ms);
+    promise.then(
+      (val) => {
+        if (timer) clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        if (timer) clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+export function isNetworkAuthError(err: any): boolean {
+  if (!err) return false;
+  const msg = String(err.message || err || "");
+  return (
+    msg.includes("fetch") ||
+    msg.includes("NetworkError") ||
+    msg.includes("Failed to fetch") ||
+    msg.includes("timed out") ||
+    msg.includes("AbortError") ||
+    err.status === 0 ||
+    err.status === 502 ||
+    err.status === 503 ||
+    err.status === 504
+  );
+}
+
 const MAIL_SERVICE_URL = import.meta.env.VITE_MAIL_SERVICE_URL || "http://localhost:8787";
 
 export interface ScanRecord {
@@ -55,6 +109,7 @@ export interface EmailScanResult {
   id: string;
   user_id: string;
   connected_account_id?: string | null;
+  batch_id?: string | null;
   provider_message_id: string;
   normalized_message_fingerprint: string;
   sender_address: string;
@@ -62,6 +117,10 @@ export interface EmailScanResult {
   risk_score: number;
   risk_level: "low" | "medium" | "high" | "critical";
   detection_method: "rules" | "ai" | "hybrid";
+  model_confidence?: number | null;
+  confidence_level?: "high" | "medium" | "low" | "unavailable" | null;
+  scan_status?: "pending" | "completed" | "failed";
+  scan_error?: string | null;
   indicators: Array<{
     indicator_type: string;
     description: string;
@@ -70,6 +129,28 @@ export interface EmailScanResult {
   explanation?: string | null;
   recommended_actions: string[];
   scanned_at: string;
+  created_at: string;
+}
+
+export interface EmailScanBatch {
+  id: string;
+  user_id: string;
+  connected_account_id: string;
+  provider: "gmail" | "outlook";
+  mailbox_email: string;
+  batch_number: number;
+  batch_size: number;
+  total_messages: number;
+  processed_count: number;
+  success_count: number;
+  failed_count: number;
+  threats_detected: number;
+  avg_model_confidence?: number | null;
+  status: "pending" | "processing" | "completed" | "completed_with_errors" | "failed";
+  error_summary?: string | null;
+  message_ids?: string[];
+  started_at: string;
+  completed_at?: string | null;
   created_at: string;
 }
 
@@ -122,95 +203,24 @@ export interface PaymentScanRecord {
   created_at: string;
 }
 
-// Default pre-seeded scans for instant demonstration
-const INITIAL_MOCK_SCANS: ScanRecord[] = [
-  {
-    id: "scan-001",
-    user_id: "demo-user",
-    scan_type: "url",
-    submitted_content: "http://paytrn-security.xyz/login",
-    normalized_domain: "paytrn-security.xyz",
-    risk_score: 92,
-    risk_level: "critical",
-    detection_method: "hybrid",
-    explanation: "High-probability phishing site mimicking Paytm with an unverified throwaway TLD.",
-    indicators: [
-      { indicator_type: "BRAND_IMPERSONATION", description: "Typo-squatting mimics Paytm (paytm.com)", severity: "critical" },
-      { indicator_type: "DOMAIN_STRUCTURE", description: "Uses risky .xyz top-level domain", severity: "medium" },
-      { indicator_type: "URL_SECURITY", description: "Insecure connection (plain HTTP)", severity: "medium" }
-    ],
-    recommended_actions: [
-      "Do not enter passwords or banking details.",
-      "Navigate to official paytm.com directly."
-    ],
-    created_at: new Date(Date.now() - 3600000 * 2).toISOString()
-  },
-  {
-    id: "scan-002",
-    user_id: "demo-user",
-    scan_type: "text",
-    submitted_content: "URGENT: Your bank account will be suspended today. Share your OTP immediately at http://192.168.1.50/verify to restore access.",
-    normalized_domain: "192.168.1.50",
-    risk_score: 100,
-    risk_level: "critical",
-    detection_method: "hybrid",
-    explanation: "Aggressive credential and OTP extortion combining time pressure with raw IP phishing.",
-    indicators: [
-      { indicator_type: "OTP_REQUEST", description: "Asks user to divulge one-time verification password", severity: "critical" },
-      { indicator_type: "URGENCY", description: "High-pressure urgency wording ('immediately')", severity: "medium" },
-      { indicator_type: "THREAT", description: "Threat of immediate account suspension", severity: "medium" },
-      { indicator_type: "SUSPICIOUS_IP_URL", description: "Contains raw numerical IP link", severity: "high" }
-    ],
-    recommended_actions: [
-      "Never share OTPs with anyone.",
-      "Block the sender and report to official cyber crime helpline."
-    ],
-    created_at: new Date(Date.now() - 3600000 * 18).toISOString()
-  },
-  {
-    id: "scan-003",
-    user_id: "demo-user",
-    scan_type: "url",
-    submitted_content: "http://192.168.1.50/verify",
-    normalized_domain: "192.168.1.50",
-    risk_score: 82,
-    risk_level: "critical",
-    detection_method: "rules",
-    explanation: "Destination points to a raw IP address instead of a registered domain.",
-    indicators: [
-      { indicator_type: "SUSPICIOUS_IP_URL", description: "Raw IP host detected", severity: "high" },
-      { indicator_type: "URL_SECURITY", description: "Non-HTTPS protocol", severity: "medium" }
-    ],
-    recommended_actions: [
-      "Do not open raw IP URLs."
-    ],
-    created_at: new Date(Date.now() - 3600000 * 36).toISOString()
-  },
-  {
-    id: "scan-004",
-    user_id: "demo-user",
-    scan_type: "url",
-    submitted_content: "https://www.google.com",
-    normalized_domain: "google.com",
-    risk_score: 0,
-    risk_level: "low",
-    detection_method: "rules",
-    explanation: "Legitimate domain with standard security and valid HTTPS.",
-    indicators: [],
-    recommended_actions: [
-      "Standard safe website."
-    ],
-    created_at: new Date(Date.now() - 3600000 * 48).toISOString()
-  }
-];
-
-// In-browser mock engine that activates when Supabase cloud is not configured
-class LocalMockClient {
+// In-browser mock engine that activates only when Supabase cloud is not configured
+export class LocalMockClient {
   private authListeners: Array<(event: string, session: any) => void> = [];
 
   private getStoredSession() {
-    const raw = localStorage.getItem("scamshield_session");
-    return raw ? JSON.parse(raw) : null;
+    try {
+      const raw = localStorage.getItem("scamshield_session");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.expires_at && Date.now() > parsed.expires_at) {
+        localStorage.removeItem("scamshield_session");
+        return null;
+      }
+      return parsed;
+    } catch {
+      localStorage.removeItem("scamshield_session");
+      return null;
+    }
   }
 
   private setStoredSession(session: any) {
@@ -223,12 +233,21 @@ class LocalMockClient {
   }
 
   private getStoredScans(): ScanRecord[] {
-    const raw = localStorage.getItem("scamshield_scans");
-    if (!raw) {
-      localStorage.setItem("scamshield_scans", JSON.stringify(INITIAL_MOCK_SCANS));
-      return INITIAL_MOCK_SCANS;
+    try {
+      const raw = localStorage.getItem("scamshield_scans");
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const real = parsed.filter(
+        (s: any) => s && s.user_id !== "demo-user" && !["scan-001", "scan-002", "scan-003", "scan-004"].includes(s.id)
+      );
+      if (real.length !== parsed.length) {
+        localStorage.setItem("scamshield_scans", JSON.stringify(real));
+      }
+      return real;
+    } catch {
+      return [];
     }
-    return JSON.parse(raw);
   }
 
   private setStoredScans(scans: ScanRecord[]) {
@@ -252,6 +271,12 @@ class LocalMockClient {
 
     signInWithPassword: async ({ email, password }: { email: string; password?: string }) => {
       const cleanEmail = (email || "").toLowerCase().trim();
+      if (!cleanEmail || !password) {
+        return {
+          data: { user: null, session: null },
+          error: new Error("Email and password are required.")
+        };
+      }
       const accounts = this.getStoredAccounts();
       let account = accounts.find((a) => a.email === cleanEmail);
 
@@ -261,7 +286,7 @@ class LocalMockClient {
           account = {
             id: "usr_" + Math.random().toString(36).slice(2, 9),
             email: cleanEmail,
-            password: password || "",
+            password,
             full_name: cleanEmail.split("@")[0]
           };
           accounts.push(account);
@@ -274,8 +299,8 @@ class LocalMockClient {
         }
       }
 
-      // Verify password
-      if (account.password && password && account.password !== password) {
+      // Verify password strictly
+      if (account.password !== undefined && account.password !== password) {
         return {
           data: { user: null, session: null },
           error: new Error("Incorrect password. Please verify and try again.")
@@ -353,7 +378,7 @@ class LocalMockClient {
       const accounts = this.getStoredAccounts();
       let account = accounts.find((a) => a.email === cleanEmail);
       if (!account) {
-        // Auto-provision so user can test password reset with any email address
+        // Auto-provision local record so user can test password reset with any email address
         account = {
           id: "usr_" + Math.random().toString(36).slice(2, 9),
           email: cleanEmail,
@@ -363,41 +388,37 @@ class LocalMockClient {
         accounts.push(account);
         this.setStoredAccounts(accounts);
       }
-      // Generate real 6-digit verification code
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
-      localStorage.setItem("scamshield_reset_" + cleanEmail, JSON.stringify({ code, expires: Date.now() + 15 * 60000 }));
 
-      console.info(`[Auth] Password reset code for ${cleanEmail}: ${code}`);
-
-      let emailDispatched = false;
       try {
-        const mailRes = await fetch(`${MAIL_SERVICE_URL}/send-password-reset`, {
+        const mailRes = await fetch(`${MAIL_SERVICE_URL}/verification/request`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: cleanEmail,
-            code,
-            expiryMinutes: 15
+            purpose: "password_reset"
           })
         });
-        const mailData = await mailRes.json();
-        if (mailData && mailData.success) {
-          emailDispatched = true;
+        const mailData = await mailRes.json().catch(() => ({}));
+        if (!mailRes.ok || !mailData.success) {
+          return {
+            data: null,
+            error: new Error(mailData.error || mailData.message || "Failed to dispatch password reset email.")
+          };
         }
-      } catch (e) {
-        console.warn("[MailService] Local dispatch skipped or offline:", e);
-      }
 
-      return {
-        data: {
-          code,
-          emailDispatched,
-          message: emailDispatched
-            ? "A password reset verification code has been dispatched to your email."
-            : `A password reset code has been generated. (Verification code: ${code})`
-        },
-        error: null
-      };
+        return {
+          data: {
+            emailDispatched: true,
+            message: mailData.message || "A password reset verification code has been dispatched to your email."
+          },
+          error: null
+        };
+      } catch (e: any) {
+        return {
+          data: null,
+          error: new Error(e?.message || "Mail service is unreachable. Ensure mail service is running on port 8787.")
+        };
+      }
     },
 
     updatePasswordWithCode: async ({ email, code, newPassword }: { email: string; code?: string; newPassword: string }) => {
@@ -408,6 +429,34 @@ class LocalMockClient {
       if (!newPassword || newPassword.length < 6) {
         return { data: null, error: new Error("New password must be at least 6 characters.") };
       }
+      if (!code || !/^\d{6,8}$/.test(code.trim())) {
+        return { data: null, error: new Error("Please enter a valid 6 to 8 digit verification code from your email.") };
+      }
+
+      // Verify OTP code with mail service before updating password
+      try {
+        const verifyRes = await fetch(`${MAIL_SERVICE_URL}/verification/verify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: cleanEmail,
+            code: code.trim(),
+            purpose: "password_reset"
+          })
+        });
+        const verifyData = await verifyRes.json().catch(() => ({}));
+        if (!verifyRes.ok || !verifyData.verified) {
+          return {
+            data: null,
+            error: new Error(verifyData.error || verifyData.message || "Invalid or expired verification code.")
+          };
+        }
+      } catch (e: any) {
+        return {
+          data: null,
+          error: new Error(e?.message || "Unable to verify code with mail service.")
+        };
+      }
 
       const accounts = this.getStoredAccounts();
       const accountIndex = accounts.findIndex((a) => a.email === cleanEmail);
@@ -415,22 +464,9 @@ class LocalMockClient {
         return { data: null, error: new Error("Account not found.") };
       }
 
-      // Verify reset code if present in storage
-      const resetRaw = localStorage.getItem("scamshield_reset_" + cleanEmail);
-      if (resetRaw) {
-        const stored = JSON.parse(resetRaw);
-        if (stored.expires < Date.now()) {
-          return { data: null, error: new Error("Verification code expired. Please request a new code.") };
-        }
-        if (code && code.trim() !== stored.code) {
-          return { data: null, error: new Error("Invalid verification code. Please check and try again.") };
-        }
-      }
-
       // Update password
       accounts[accountIndex].password = newPassword;
       this.setStoredAccounts(accounts);
-      localStorage.removeItem("scamshield_reset_" + cleanEmail);
 
       // Auto sign-in the user
       const user = {
@@ -463,6 +499,41 @@ class LocalMockClient {
         this.setStoredAccounts(accounts);
       }
       return { data: { user: current.user }, error: null };
+    },
+
+    signInWithOtp: async ({ email, options }: { email: string; options?: { shouldCreateUser?: boolean } }) => {
+      const cleanEmail = (email || "").toLowerCase().trim();
+      if (!cleanEmail) return { data: null, error: new Error("Email is required.") };
+      const accounts = this.getStoredAccounts();
+      const account = accounts.find((a) => a.email === cleanEmail);
+      if (!account && options?.shouldCreateUser === false) {
+        return { data: null, error: new Error("Signups not allowed for otp") };
+      }
+      return { data: { user: null, session: null }, error: null };
+    },
+
+    verifyOtp: async ({ email, token }: { email: string; token: string; type?: string }) => {
+      const cleanEmail = (email || "").toLowerCase().trim();
+      if (!cleanEmail || !/^\d{6,8}$/.test((token || "").trim())) {
+        return { data: { user: null, session: null }, error: new Error("Invalid or expired token.") };
+      }
+      const accounts = this.getStoredAccounts();
+      const account = accounts.find((a) => a.email === cleanEmail);
+      if (!account) {
+        return { data: { user: null, session: null }, error: new Error("Invalid or expired token.") };
+      }
+      const user = {
+        id: account.id,
+        email: account.email,
+        user_metadata: { full_name: account.full_name || account.email.split("@")[0] }
+      };
+      const session = {
+        access_token: "mock_jwt_" + Date.now(),
+        user,
+        expires_at: Date.now() + 86400000
+      };
+      this.setStoredSession(session);
+      return { data: { user, session }, error: null };
     },
 
     signOut: async () => {
@@ -514,78 +585,26 @@ class LocalMockClient {
   }
 
   private getStoredEmailScans(): EmailScanResult[] {
-    const raw = localStorage.getItem("scamshield_email_scans");
-    if (!raw) {
-      const initial: EmailScanResult[] = [
-        {
-          id: "escan-001",
-          user_id: "demo-user",
-          connected_account_id: "acc-gmail-01",
-          provider_message_id: "msg_paytm_spoof_981",
-          normalized_message_fingerprint: "fp_paytm_phish",
-          sender_address: "Paytm Security <alert-support@paytrn-security.xyz>",
-          subject_redacted: "URGENT: Your KYC is expired. Re-verify OTP to prevent blocking",
-          risk_score: 95,
-          risk_level: "critical",
-          detection_method: "hybrid",
-          indicators: [
-            { indicator_type: "SENDER_IMPERSONATION", description: "Display name mimics Paytm but sender domain is untrusted .xyz host", severity: "critical" },
-            { indicator_type: "CREDENTIAL_HARVESTING", description: "Requests immediate OTP and KYC identity verification", severity: "critical" },
-            { indicator_type: "URGENT_EXTORTION", description: "Threatens immediate service termination within 24 hours", severity: "high" }
-          ],
-          explanation: "Aggressive phishing campaign combining brand impersonation with credential extortion.",
-          recommended_actions: [
-            "Do not click links or reply to this email.",
-            "Mark as Phishing in your email provider."
-          ],
-          scanned_at: new Date(Date.now() - 3600000 * 3).toISOString(),
-          created_at: new Date(Date.now() - 3600000 * 3).toISOString()
-        },
-        {
-          id: "escan-002",
-          user_id: "demo-user",
-          connected_account_id: "acc-gmail-01",
-          provider_message_id: "msg_invoice_fraud_44",
-          normalized_message_fingerprint: "fp_invoice_scam",
-          sender_address: "Billing Dept <invoices@cloud-service-billing.top>",
-          subject_redacted: "Invoice #98201 Overdue - Immediate wire transfer required",
-          risk_score: 80,
-          risk_level: "critical",
-          detection_method: "rules",
-          indicators: [
-            { indicator_type: "FINANCIAL_FRAUD", description: "Unsolicited overdue invoice demanding immediate wire transfer", severity: "high" },
-            { indicator_type: "SUSPICIOUS_LINK", description: "Points to high-risk top-level domain (.top)", severity: "high" }
-          ],
-          explanation: "Fake invoice scam targeting corporate accounting with deceptive urgent payment instructions.",
-          recommended_actions: [
-            "Verify invoice directly with your vendor via telephone.",
-            "Never wire funds based on unsolicited email instructions."
-          ],
-          scanned_at: new Date(Date.now() - 3600000 * 12).toISOString(),
-          created_at: new Date(Date.now() - 3600000 * 12).toISOString()
-        },
-        {
-          id: "escan-003",
-          user_id: "demo-user",
-          connected_account_id: "acc-gmail-01",
-          provider_message_id: "msg_safe_github_12",
-          normalized_message_fingerprint: "fp_safe_github",
-          sender_address: "GitHub <notifications@github.com>",
-          subject_redacted: "[GitHub] Security advisory published for repository dependency",
-          risk_score: 5,
-          risk_level: "low",
-          detection_method: "rules",
-          indicators: [],
-          explanation: "Authentic notifications from legitimate github.com domain.",
-          recommended_actions: ["Standard safe email."],
-          scanned_at: new Date(Date.now() - 3600000 * 24).toISOString(),
-          created_at: new Date(Date.now() - 3600000 * 24).toISOString()
-        }
-      ];
-      localStorage.setItem("scamshield_email_scans", JSON.stringify(initial));
-      return initial;
+    try {
+      const raw = localStorage.getItem("scamshield_email_scans");
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      // Never return legacy hardcoded demo emails
+      const real = parsed.filter(
+        (s: any) =>
+          s &&
+          s.connected_account_id !== "acc-gmail-01" &&
+          s.user_id !== "demo-user" &&
+          !["escan-001", "escan-002", "escan-003"].includes(s.id)
+      );
+      if (real.length !== parsed.length) {
+        localStorage.setItem("scamshield_email_scans", JSON.stringify(real));
+      }
+      return real;
+    } catch {
+      return [];
     }
-    return JSON.parse(raw);
   }
 
   private setStoredEmailScans(scans: EmailScanResult[]) {
@@ -593,26 +612,19 @@ class LocalMockClient {
   }
 
   private getStoredNotifLogs(): NotificationDeliveryLog[] {
-    const raw = localStorage.getItem("scamshield_notif_logs");
-    if (!raw) {
-      const initial: NotificationDeliveryLog[] = [
-        {
-          id: "nlog-001",
-          user_id: "demo-user",
-          notification_type: "high_risk_alert",
-          deduplication_key: "scan_alert_paytm_critical",
-          provider_message_id: "resend_msg_84920",
-          delivery_status: "delivered",
-          attempt_count: 1,
-          last_error_code: null,
-          created_at: new Date(Date.now() - 3600000 * 3).toISOString(),
-          sent_at: new Date(Date.now() - 3600000 * 3).toISOString()
-        }
-      ];
-      localStorage.setItem("scamshield_notif_logs", JSON.stringify(initial));
-      return initial;
+    try {
+      const raw = localStorage.getItem("scamshield_notif_logs");
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const real = parsed.filter((l: any) => l && l.user_id !== "demo-user" && l.id !== "nlog-001");
+      if (real.length !== parsed.length) {
+        localStorage.setItem("scamshield_notif_logs", JSON.stringify(real));
+      }
+      return real;
+    } catch {
+      return [];
     }
-    return JSON.parse(raw);
   }
 
   public functions = {
@@ -620,75 +632,77 @@ class LocalMockClient {
       // Local implementation of server functions for immediate in-browser execution
       if (name === "request-email-verification" || name === "resend-email-verification") {
         const email = (body?.email || "").toLowerCase().trim();
-        const code = Math.floor(100000 + Math.random() * 900000).toString();
-        localStorage.setItem("scamshield_otp_" + email, JSON.stringify({
-          code,
-          expires: Date.now() + 5 * 60 * 1000,
-          attempts: 0
-        }));
+        const purpose = body?.purpose || "recipient_verification";
+        const userId = body?.userId || "demo-user";
 
-        // Verification code stored in localStorage for immediate verification
-        console.info(`[Verification] OTP generated for ${email}: ${code}`);
-
-        let emailDispatched = false;
         try {
-          const mailRes = await fetch(`${MAIL_SERVICE_URL}/send-verification-code`, {
+          const mailRes = await fetch(`${MAIL_SERVICE_URL}/verification/request`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email,
-              code,
-              purpose: body?.purpose || "recipient_verification",
-              expiryMinutes: 5
-            })
+            body: JSON.stringify({ email, purpose, userId })
           });
-          const mailData = await mailRes.json();
-          if (mailData && mailData.success) {
-            emailDispatched = true;
+          const mailData = await mailRes.json().catch(() => ({}));
+          if (!mailRes.ok || !mailData.success) {
+            return {
+              data: null,
+              error: new Error(mailData.error || mailData.message || "Failed to dispatch verification email.")
+            };
           }
-        } catch (e) {
-          console.warn("[MailService] Local dispatch skipped or offline:", e);
-        }
 
-        return {
-          data: {
-            success: true,
-            resendAfterSeconds: 60,
-            expiresInMinutes: 5,
-            code,
-            emailDispatched,
-            message: emailDispatched
-              ? `Verification code dispatched to ${email}.`
-              : `Verification code generated for ${email}. (Code: ${code})`
-          },
-          error: null
-        };
+          return {
+            data: {
+              success: true,
+              resendAfterSeconds: mailData.resendAfterSeconds || 60,
+              expiresInMinutes: mailData.expiresInMinutes || 5,
+              emailDispatched: true,
+              message: mailData.message || `A verification code has been dispatched to ${email}.`
+            },
+            error: null
+          };
+        } catch (e: any) {
+          return {
+            data: null,
+            error: new Error(e.message || "Mail service is unreachable. Ensure the mail service is running on port 8787.")
+          };
+        }
       }
 
       if (name === "verify-email-code") {
         const email = (body?.email || "").toLowerCase().trim();
         const code = (body?.code || "").trim();
-        const raw = localStorage.getItem("scamshield_otp_" + email);
-        if (!raw) {
-          return { data: null, error: new Error("Verification code expired or not found. Please request a new code.") };
+        const purpose = body?.purpose || "recipient_verification";
+        const userId = body?.userId || "demo-user";
+
+        try {
+          const mailRes = await fetch(`${MAIL_SERVICE_URL}/verification/verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, code, purpose, userId })
+          });
+          const mailData = await mailRes.json().catch(() => ({}));
+          if (!mailRes.ok || !mailData.verified) {
+            return {
+              data: null,
+              error: new Error(mailData.error || mailData.message || "Invalid verification code.")
+            };
+          }
+
+          return {
+            data: {
+              success: true,
+              verified: true,
+              email,
+              purpose,
+              message: mailData.message || "Email address successfully verified."
+            },
+            error: null
+          };
+        } catch (e: any) {
+          return {
+            data: null,
+            error: new Error(e.message || "Mail service is unreachable.")
+          };
         }
-        const chal = JSON.parse(raw);
-        if (chal.expires < Date.now()) {
-          localStorage.removeItem("scamshield_otp_" + email);
-          return { data: null, error: new Error("Verification code expired. Please request a new code.") };
-        }
-        chal.attempts = (chal.attempts || 0) + 1;
-        if (chal.attempts > 5) {
-          localStorage.removeItem("scamshield_otp_" + email);
-          return { data: null, error: new Error("Maximum attempts exceeded. Code has been invalidated.") };
-        }
-        if (chal.code !== code) {
-          localStorage.setItem("scamshield_otp_" + email, JSON.stringify(chal));
-          return { data: null, error: new Error(`Incorrect code. ${5 - chal.attempts} attempts remaining.`) };
-        }
-        // Success
-        localStorage.removeItem("scamshield_otp_" + email);
-        return { data: { success: true, verified: true, message: "Email verified successfully." }, error: null };
       }
 
       if (name === "start-email-oauth") {
@@ -790,122 +804,13 @@ class LocalMockClient {
       }
 
       if (name === "complete-email-oauth") {
-        const provider = body?.provider || "gmail";
-        const code = body?.code;
-        const state = body?.state;
-        const codeVerifier = body?.codeVerifier || "";
-        const redirectUri = body?.redirectUri || (window.location.origin + window.location.pathname);
-
-        if (!code || !state) {
-          return { data: null, error: new Error("Missing required OAuth parameters: code or state") };
-        }
-
-        // Validate state across localStorage or sessionStorage or timestamp format
-        const txKey = `scamshield_oauth_tx_${state}`;
-        const rawTx = localStorage.getItem(txKey);
-        let storedVerifier = codeVerifier;
-
-        if (rawTx) {
-          try {
-            const tx = JSON.parse(rawTx);
-            localStorage.removeItem(txKey);
-            if (Date.now() > tx.expiresAt) {
-              return { data: null, error: new Error("OAuth session has expired. Please initiate connection again.") };
-            }
-            if (tx.provider !== provider) {
-              return { data: null, error: new Error("Provider mismatch in OAuth transaction callback") };
-            }
-            storedVerifier = tx.codeVerifier || storedVerifier;
-          } catch {
-            // fallback
-          }
-        } else {
-          // Fallback check on state timestamp (valid within 15 minutes)
-          const parts = state.split(":");
-          if (parts.length >= 2) {
-            const timestamp = parseInt(parts[1], 10);
-            if (!isNaN(timestamp) && (Date.now() - timestamp > 15 * 60 * 1000)) {
-              return { data: null, error: new Error("OAuth session has expired. Please initiate connection again.") };
-            }
-          }
-        }
-
-        // Exchange code with mail-service bridge
-        try {
-          const exchangeRes = await fetch(`${MAIL_SERVICE_URL}/oauth/exchange-token`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-              provider,
-              code,
-              codeVerifier: storedVerifier,
-              redirectUri
-            })
-          });
-
-          const exchangeData = await exchangeRes.json();
-          if (!exchangeRes.ok || !exchangeData.success) {
-            return {
-              data: null,
-              error: new Error(exchangeData.error || "Failed to exchange authorization code for credentials")
-            };
-          }
-
-          const session = this.getStoredSession();
-          const targetUserId = body?.userId || session?.user?.id || "usr_active";
-
-          const newAcc: ConnectedEmailAccount = {
-            id: `acc-${provider}-${Date.now().toString(36)}`,
-            user_id: targetUserId,
-            provider,
-            provider_account_id: exchangeData.providerAccountId || exchangeData.email,
-            email_address: exchangeData.email,
-            connection_status: "connected",
-            granted_scopes: exchangeData.scopes || (provider === "gmail" ? ["https://www.googleapis.com/auth/gmail.readonly"] : ["https://graph.microsoft.com/Mail.Read"]),
-            monitoring_enabled: true,
-            last_successful_sync_at: new Date().toISOString(),
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-          };
-
-          const current = this.getStoredEmailAccounts();
-          const updated = current.filter((a) => a.email_address !== newAcc.email_address);
-          this.setStoredEmailAccounts([newAcc, ...updated]);
-
-          // Save audited incoming messages into email_scan_results
-          let scannedCount = 0;
-          if (Array.isArray(exchangeData.scannedMessages) && exchangeData.scannedMessages.length > 0) {
-            const currentScans = this.getStoredEmailScans();
-            const formattedScans: EmailScanResult[] = exchangeData.scannedMessages.map((m: any) => ({
-              id: "escan-" + Math.random().toString(36).slice(2, 9),
-              user_id: targetUserId,
-              connected_account_id: newAcc.id,
-              provider_message_id: m.provider_message_id || ("msg_" + Math.random().toString(36).slice(2, 8)),
-              normalized_message_fingerprint: "fp_" + Math.random().toString(36).slice(2, 8),
-              sender_address: m.sender_address,
-              subject_redacted: m.subject_redacted,
-              risk_score: m.risk_score,
-              risk_level: m.risk_level,
-              detection_method: m.detection_method || "rules",
-              indicators: m.indicators || [],
-              explanation: m.explanation || "Audited by ScamShield read-only mailbox monitor.",
-              recommended_actions: m.recommended_actions || ["Standard safe email."],
-              scanned_at: m.scanned_at || new Date().toISOString(),
-              created_at: m.created_at || new Date().toISOString()
-            }));
-            this.setStoredEmailScans([...formattedScans, ...currentScans]);
-            scannedCount = formattedScans.length;
-          }
-
-          return { data: { success: true, account: newAcc, scannedCount }, error: null };
-        } catch (fetchErr: any) {
-          return {
-            data: null,
-            error: new Error(`Could not reach authentication service at ${MAIL_SERVICE_URL}: ${fetchErr.message}`)
-          };
-        }
+        // In local mock mode, live OAuth exchange cannot proceed without Supabase Edge Functions
+        return {
+          data: null,
+          error: new Error(
+            "Live mailbox connection requires Supabase backend configuration. Please configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in dashboard/.env to complete OAuth handshake via Supabase Edge Functions."
+          )
+        };
       }
 
       if (name === "disconnect-email-account") {
@@ -916,48 +821,12 @@ class LocalMockClient {
       }
 
       if (name === "sync-email-account") {
-        const id = body?.accountId;
-        const current = this.getStoredEmailAccounts();
-        const acc = current.find((a) => a.id === id);
-        let syncedCount = 0;
-        if (acc) {
-          acc.last_successful_sync_at = new Date().toISOString();
-          this.setStoredEmailAccounts([...current]);
-
-          try {
-            const syncRes = await fetch(`${MAIL_SERVICE_URL}/oauth/sync-mailbox`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ email: acc.email_address, provider: acc.provider })
-            });
-            const syncData = await syncRes.json();
-            if (syncData.success && Array.isArray(syncData.scannedMessages) && syncData.scannedMessages.length > 0) {
-              const currentScans = this.getStoredEmailScans();
-              const formattedScans: EmailScanResult[] = syncData.scannedMessages.map((m: any) => ({
-                id: "escan-" + Math.random().toString(36).slice(2, 9),
-                user_id: acc.user_id,
-                connected_account_id: acc.id,
-                provider_message_id: m.provider_message_id || ("msg_" + Math.random().toString(36).slice(2, 8)),
-                normalized_message_fingerprint: "fp_" + Math.random().toString(36).slice(2, 8),
-                sender_address: m.sender_address,
-                subject_redacted: m.subject_redacted,
-                risk_score: m.risk_score,
-                risk_level: m.risk_level,
-                detection_method: m.detection_method || "rules",
-                indicators: m.indicators || [],
-                explanation: m.explanation || "Audited by ScamShield read-only mailbox monitor.",
-                recommended_actions: m.recommended_actions || ["Standard safe email."],
-                scanned_at: m.scanned_at || new Date().toISOString(),
-                created_at: m.created_at || new Date().toISOString()
-              }));
-              this.setStoredEmailScans([...formattedScans, ...currentScans]);
-              syncedCount = formattedScans.length;
-            }
-          } catch (syncErr) {
-            console.warn("[Mailbox Sync] Failed to query sync-mailbox:", syncErr);
-          }
-        }
-        return { data: { success: true, syncedAt: new Date().toISOString(), totalScanned: syncedCount }, error: null };
+        return {
+          data: null,
+          error: new Error(
+            "Live mailbox synchronization requires an authenticated Supabase Cloud session and deployed Edge Functions."
+          )
+        };
       }
 
       if (name === "send-weekly-security-summary") {
@@ -1079,79 +948,21 @@ class LocalMockClient {
   };
 
   private getStoredPaymentScans(): PaymentScanRecord[] {
-    const raw = localStorage.getItem("scamshield_payment_scans");
-    if (!raw) {
-      const initial: PaymentScanRecord[] = [
-        {
-          id: "pscan-001",
-          user_id: "demo-user",
-          input_type: "qr_code",
-          normalized_payee: "scammer99@ybl",
-          risk_score: 95,
-          risk_level: "critical",
-          detection_method: "hybrid",
-          indicators: [
-            {
-              evidence_type: "REVERSE_COLLECT_FRAUD",
-              description: "QR note instructs entering UPI PIN to receive refund. In UPI, PIN entry only debits funds.",
-              confidence: 0.99
-            }
-          ],
-          explanation: "Critical reverse collect scam detected. Never enter your PIN to receive money or refunds.",
-          recommended_actions: [
-            "DO NOT enter your UPI PIN.",
-            "Decline this payment request immediately."
-          ],
-          checked_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-          payment_status: "unverified",
-          created_at: new Date(Date.now() - 3600000 * 2).toISOString()
-        },
-        {
-          id: "pscan-002",
-          user_id: "demo-user",
-          input_type: "message",
-          normalized_payee: "billdesk-support@ybl",
-          risk_score: 75,
-          risk_level: "high",
-          detection_method: "rules",
-          indicators: [
-            {
-              evidence_type: "UTILITY_EXTORTION",
-              description: "Uses immediate electricity disconnection threat to pressure urgent payment",
-              confidence: 0.92
-            }
-          ],
-          explanation: "Utility bill extortion message using false urgency to pressure rapid fund transfer.",
-          recommended_actions: [
-            "Verify bill status directly on your official electricity board website.",
-            "Do not call phone numbers sent via SMS."
-          ],
-          checked_at: new Date(Date.now() - 3600000 * 8).toISOString(),
-          payment_status: "unverified",
-          created_at: new Date(Date.now() - 3600000 * 8).toISOString()
-        },
-        {
-          id: "pscan-003",
-          user_id: "demo-user",
-          input_type: "upi_id",
-          normalized_payee: "grocery.store@okhdfcbank",
-          risk_score: 0,
-          risk_level: "safe",
-          detection_method: "rules",
-          indicators: [],
-          explanation: "Standard merchant UPI ID syntax with legitimate HDFC PSP handle.",
-          recommended_actions: [
-            "Verify payee merchant name in your payment app before entering PIN."
-          ],
-          checked_at: new Date(Date.now() - 3600000 * 20).toISOString(),
-          payment_status: "unverified",
-          created_at: new Date(Date.now() - 3600000 * 20).toISOString()
-        }
-      ];
-      localStorage.setItem("scamshield_payment_scans", JSON.stringify(initial));
-      return initial;
+    try {
+      const raw = localStorage.getItem("scamshield_payment_scans");
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const real = parsed.filter(
+        (p: any) => p && p.user_id !== "demo-user" && !["pscan-001", "pscan-002", "pscan-003"].includes(p.id)
+      );
+      if (real.length !== parsed.length) {
+        localStorage.setItem("scamshield_payment_scans", JSON.stringify(real));
+      }
+      return real;
+    } catch {
+      return [];
     }
-    return JSON.parse(raw);
   }
 
   private setStoredPaymentScans(scans: PaymentScanRecord[]) {
@@ -1165,17 +976,38 @@ class LocalMockClient {
   public from = (table: string) => {
     return {
       select: (_cols?: string, _opts?: any) => ({
-        eq: (_field: string, _val: any) => ({
-          order: (_orderField: string, _opts2?: any) => {
-            let data: any = [];
-            if (table === "scan_history") data = this.getStoredScans();
-            else if (table === "connected_email_accounts") data = this.getStoredEmailAccounts();
-            else if (table === "email_scan_results") data = this.getStoredEmailScans();
-            else if (table === "payment_scan_results") data = this.getStoredPaymentScans();
-            else if (table === "notification_delivery_log") data = this.getStoredNotifLogs();
-            return Promise.resolve({ data, error: null, count: data.length });
-          },
-          maybeSingle: () => {
+        eq: (field: string, val: any) => {
+          const buildResult = (notNullField?: string) => {
+            const runQuery = (limitCount?: number) => {
+              let data: any = [];
+              if (table === "scan_history") data = this.getStoredScans();
+              else if (table === "connected_email_accounts") data = this.getStoredEmailAccounts();
+              else if (table === "email_scan_results") data = this.getStoredEmailScans();
+              else if (table === "payment_scan_results") data = this.getStoredPaymentScans();
+              else if (table === "notification_delivery_log") data = this.getStoredNotifLogs();
+              if (field && val !== undefined) {
+                data = data.filter((row: any) => row?.[field] === val);
+              }
+              if (notNullField) {
+                data = data.filter((row: any) => row?.[notNullField] !== null && row?.[notNullField] !== undefined);
+              }
+              if (typeof limitCount === "number") {
+                data = data.slice(0, limitCount);
+              }
+              return Promise.resolve({ data, error: null, count: data.length });
+            };
+            return {
+              order: (_orderField: string, _opts2?: any) => {
+                const p: any = runQuery();
+                p.limit = (n: number) => runQuery(n);
+                return p;
+              }
+            };
+          };
+          return {
+            ...buildResult(),
+            not: (notField: string, _op: string, _cmpVal: any) => buildResult(notField),
+            maybeSingle: () => {
             if (table === "user_preferences") {
               const raw = localStorage.getItem("scamshield_prefs");
               const prefs = raw ? JSON.parse(raw) : { save_scan_history: true, allow_ai_analysis: true, allow_anonymous_telemetry: false };
@@ -1184,9 +1016,9 @@ class LocalMockClient {
             if (table === "notification_preferences") {
               const raw = localStorage.getItem("scamshield_notif_prefs");
               const prefs = raw ? JSON.parse(raw) : {
-                user_id: _val,
-                recipient_email: "user.security@gmail.com",
-                recipient_verified: true,
+                user_id: val,
+                recipient_email: "",
+                recipient_verified: false,
                 suspicious_email_alerts: true,
                 critical_risk_alerts: true,
                 account_security_alerts: true,
@@ -1198,7 +1030,8 @@ class LocalMockClient {
             }
             return Promise.resolve({ data: null, error: null });
           }
-        }),
+          };
+        },
         order: (_orderField: string, _opts2?: any) => {
           let data: any = [];
           if (table === "connected_email_accounts") data = this.getStoredEmailAccounts();
@@ -1294,6 +1127,287 @@ class LocalMockClient {
 }
 
 // Export real client if configured, otherwise smart in-browser client
+export const localMockClient = new LocalMockClient() as any;
+
 export const supabase = isLiveSupabaseConfigured
-  ? createClient(envUrl!, envKey!)
-  : (new LocalMockClient() as any);
+  ? createClient(envUrl!, envKey!, {
+      global: { fetch: fetchWithTimeout },
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false
+      }
+    })
+  : localMockClient;
+
+let inFlightSessionCheck: Promise<{ session: any; error: Error | null }> | null = null;
+
+/**
+ * Single-flight cloud session verifier.
+ * Deduplicates concurrent getSession() calls to prevent Navigator LockManager contention,
+ * refreshes near-expiry tokens once, and never treats local mock sessions as cloud sessions.
+ */
+export async function getVerifiedCloudSession(client: any = supabase): Promise<{ session: any; error: Error | null }> {
+  if (!isLiveSupabaseConfigured && client === supabase) {
+    return { session: null, error: new Error("Live Supabase Cloud is not configured.") };
+  }
+
+  const runCheck = async (): Promise<{ session: any; error: Error | null }> => {
+    try {
+      const { data, error } = await withTimeout<any>(
+        client.auth.getSession(),
+        AUTH_TIMEOUT_MS,
+        "Session verification timed out. Supabase Auth did not respond in time."
+      );
+      if (error) {
+        return { session: null, error: new Error(error.message || "Session verification failed.") };
+      }
+
+      let session = data?.session ?? null;
+      if (!session?.access_token) {
+        return { session: null, error: null };
+      }
+
+      // Refresh if expired or within 30 seconds of expiry
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (session.expires_at && session.expires_at <= nowSec + 30 && typeof client.auth.refreshSession === "function") {
+        const refreshRes = await withTimeout<any>(
+          client.auth.refreshSession(),
+          AUTH_TIMEOUT_MS,
+          "Session refresh timed out. Please sign in again."
+        );
+        if (refreshRes?.error || !refreshRes?.data?.session?.access_token) {
+          return {
+            session: null,
+            error: new Error(refreshRes?.error?.message || "Your session has expired. Please sign in again.")
+          };
+        }
+        session = refreshRes.data.session;
+      }
+
+      return { session, error: null };
+    } catch (err: any) {
+      return {
+        session: null,
+        error: err instanceof Error ? err : new Error(String(err || "Session verification failed."))
+      };
+    }
+  };
+
+  if (client !== supabase) {
+    return runCheck();
+  }
+
+  if (!inFlightSessionCheck) {
+    inFlightSessionCheck = runCheck().finally(() => {
+      inFlightSessionCheck = null;
+    });
+  }
+  return inFlightSessionCheck;
+}
+
+export type EdgeFunctionErrorCode =
+  | "AUTH_REQUIRED"
+  | "INVALID_REQUEST"
+  | "FUNCTION_NOT_DEPLOYED"
+  | "FUNCTION_TIMEOUT"
+  | "CORS_ERROR"
+  | "INVALID_JWT"
+  | "OAUTH_NOT_CONFIGURED"
+  | "OAUTH_REDIRECT_MISMATCH"
+  | "OAUTH_TOKEN_EXCHANGE_FAILED"
+  | "DATABASE_ERROR"
+  | "RLS_ACCESS_DENIED"
+  | "EXTENSION_NOT_PAIRED"
+  | "EXTENSION_REVOKED"
+  | "SYNC_DISABLED"
+  | "NETWORK_UNAVAILABLE"
+  | "INTERNAL_ERROR";
+
+export interface StructuredEdgeError {
+  code: EdgeFunctionErrorCode;
+  message: string;
+  retryable: boolean;
+  status?: number;
+}
+
+export async function classifyEdgeFunctionError(
+  err: any,
+  functionName: string
+): Promise<StructuredEdgeError> {
+  if (!err) {
+    return {
+      code: "INTERNAL_ERROR",
+      message: `Unexpected error calling '${functionName}'.`,
+      retryable: true,
+    };
+  }
+
+  let status: number | undefined = typeof err.status === "number" ? err.status : undefined;
+  let serverCode: string | undefined = err.error_code;
+  let serverMsg = "";
+
+  const ctx = err.context;
+  if (ctx && typeof ctx.status === "number") {
+    status = ctx.status;
+  }
+  if (ctx && typeof ctx.json === "function") {
+    try {
+      const payload = await ctx.clone().json();
+      if (payload?.error_code) serverCode = String(payload.error_code);
+      if (payload?.error) serverMsg = String(payload.error);
+    } catch {
+      // ignore non-JSON body
+    }
+  }
+
+  const rawMsg = String(serverMsg || err.message || err || "");
+
+  if (serverCode === "AUTH_REQUIRED" || status === 401) {
+    const isJwt = /jwt|token/i.test(rawMsg);
+    return {
+      code: isJwt ? "INVALID_JWT" : "AUTH_REQUIRED",
+      message: isJwt
+        ? "Your session token is invalid or expired. Please sign in again."
+        : "Authentication is required. Please sign in and retry.",
+      retryable: false,
+      status: 401,
+    };
+  }
+  if (serverCode === "EXTENSION_REVOKED" || serverCode === "DEVICE_REVOKED") {
+    return {
+      code: "EXTENSION_REVOKED",
+      message: "This extension device has been revoked. Generate a new pairing code to reconnect.",
+      retryable: false,
+      status: 401,
+    };
+  }
+  if (serverCode === "EXTENSION_NOT_PAIRED") {
+    return {
+      code: "EXTENSION_NOT_PAIRED",
+      message: "No paired extension device found. Pair your extension first.",
+      retryable: false,
+      status: 401,
+    };
+  }
+  if (serverCode === "SYNC_DISABLED") {
+    return {
+      code: "SYNC_DISABLED",
+      message: "Website history sync is currently disabled in your privacy settings.",
+      retryable: false,
+      status: 200,
+    };
+  }
+  if (status === 403 || /rls|row-level security|permission denied/i.test(rawMsg)) {
+    return {
+      code: "RLS_ACCESS_DENIED",
+      message: "Access denied by security policy for this resource.",
+      retryable: false,
+      status: 403,
+    };
+  }
+  if (status === 404 || /not found|404/i.test(rawMsg)) {
+    return {
+      code: "FUNCTION_NOT_DEPLOYED",
+      message: `Backend service '${functionName}' is not deployed on the connected Supabase project yet.`,
+      retryable: false,
+      status: 404,
+    };
+  }
+  if (status === 400) {
+    return {
+      code: "INVALID_REQUEST",
+      message: rawMsg || "The request parameters were invalid.",
+      retryable: false,
+      status: 400,
+    };
+  }
+  if (/timed out|AbortError/i.test(rawMsg)) {
+    return {
+      code: "FUNCTION_TIMEOUT",
+      message: `Request to '${functionName}' timed out. Please try again.`,
+      retryable: true,
+    };
+  }
+  if (/Failed to send a request to the Edge Function|FunctionsFetchError|Failed to fetch|NetworkError/i.test(rawMsg)) {
+    return {
+      code: "NETWORK_UNAVAILABLE",
+      message: `Unable to reach '${functionName}'. Verify that the Edge Function is deployed, CORS allows ${typeof window !== "undefined" ? window.location.origin : "this origin"}, and your network is online.`,
+      retryable: true,
+    };
+  }
+  if (serverCode === "DATABASE_ERROR") {
+    return {
+      code: "DATABASE_ERROR",
+      message: "A database operation failed while processing your request.",
+      retryable: true,
+      status: status || 500,
+    };
+  }
+
+  return {
+    code: (serverCode as EdgeFunctionErrorCode) || "INTERNAL_ERROR",
+    message: rawMsg.slice(0, 240) || `Edge Function '${functionName}' returned an error.`,
+    retryable: true,
+    status,
+  };
+}
+
+export async function invokeEdgeFunction<T = any>(
+  functionName: string,
+  body: Record<string, unknown>,
+  options: { requireAuth?: boolean; timeoutMs?: number } = {}
+): Promise<{ data: T | null; error: StructuredEdgeError | null }> {
+  const { requireAuth = true, timeoutMs = EDGE_FUNCTION_TIMEOUT_MS } = options;
+
+  const headers: Record<string, string> = {};
+  if (requireAuth && isLiveSupabaseConfigured) {
+    const { session, error: sessionErr } = await getVerifiedCloudSession(supabase);
+    if (sessionErr) {
+      return {
+        data: null,
+        error: {
+          code: isNetworkAuthError(sessionErr) ? "NETWORK_UNAVAILABLE" : "INVALID_JWT",
+          message: sessionErr.message,
+          retryable: isNetworkAuthError(sessionErr),
+        },
+      };
+    }
+    if (!session?.access_token) {
+      return {
+        data: null,
+        error: {
+          code: "AUTH_REQUIRED",
+          message: "Please sign in with your cloud account to continue.",
+          retryable: false,
+          status: 401,
+        },
+      };
+    }
+    headers.Authorization = `Bearer ${session.access_token}`;
+  }
+
+  try {
+    const res = await withTimeout<any>(
+      supabase.functions.invoke(functionName, { body, headers }),
+      timeoutMs,
+      `Request to '${functionName}' timed out.`
+    );
+
+    if (res?.error) {
+      return { data: null, error: await classifyEdgeFunctionError(res.error, functionName) };
+    }
+    if (res?.data && typeof res.data === "object" && res.data.ok === false && res.data.error) {
+      return {
+        data: null,
+        error: await classifyEdgeFunctionError(
+          { message: res.data.error, error_code: res.data.error_code, status: 400 },
+          functionName
+        ),
+      };
+    }
+    return { data: (res?.data ?? null) as T | null, error: null };
+  } catch (err) {
+    return { data: null, error: await classifyEdgeFunctionError(err, functionName) };
+  }
+}

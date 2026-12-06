@@ -2,4 +2,6 @@ node_modules/
 .env
 .env.local
 .token_cache.json
+*.token_cache
+*.token_cache.json
 *.log

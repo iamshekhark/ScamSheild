@@ -282,6 +282,7 @@ test("Supabase emailSender: routes to MAIL_SERVICE_URL when configured, falls ba
 // ---------------------------------------------------------------------------
 
 test("Mail Service Token Cache: encrypts, decrypts, and resists tampering & key changes", () => {
+  process.env.TOKEN_ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
   process.env.MAIL_SERVICE_API_KEY = "test_mail_service_secret_key_12345678";
   const { encryptCachePayload, decryptCachePayload } = require("../mail-service/src/server.js");
   const testPayload = JSON.stringify({

@@ -1,41 +1,70 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import type { ScanRecord } from "../lib/supabase";
 
 interface RiskAnalyticsProps {
   scans: ScanRecord[];
+  onOpenScanDetails?: (scanId: string) => void;
 }
 
-export const RiskAnalytics: React.FC<RiskAnalyticsProps> = ({ scans }) => {
+export const RiskAnalytics: React.FC<RiskAnalyticsProps> = ({ scans, onOpenScanDetails }) => {
   const [filterType, setFilterType] = useState<string>("all");
+  const [selectedSeverity, setSelectedSeverity] = useState<string | null>(null);
+  const [selectedIndicator, setSelectedIndicator] = useState<string | null>(null);
 
-  const filtered = scans.filter((s) => filterType === "all" || s.scan_type === filterType);
+  const filtered = useMemo(
+    () => scans.filter((s) => filterType === "all" || s.scan_type === filterType),
+    [scans, filterType]
+  );
 
-  const counts = {
-    low: filtered.filter((s) => s.risk_level === "low").length,
-    medium: filtered.filter((s) => s.risk_level === "medium").length,
-    high: filtered.filter((s) => s.risk_level === "high").length,
-    critical: filtered.filter((s) => s.risk_level === "critical").length,
-  };
+  const counts = useMemo(
+    () => ({
+      low: filtered.filter((s) => s.risk_level === "low").length,
+      medium: filtered.filter((s) => s.risk_level === "medium").length,
+      high: filtered.filter((s) => s.risk_level === "high").length,
+      critical: filtered.filter((s) => s.risk_level === "critical").length,
+    }),
+    [filtered]
+  );
 
   const maxRisk = Math.max(1, counts.low, counts.medium, counts.high, counts.critical);
 
-  // Indicator category breakdown
-  const categoryMap: Record<string, number> = {};
-  filtered.forEach((s) => {
-    s.indicators?.forEach((ind) => {
-      const type = ind.indicator_type || "UNKNOWN";
-      categoryMap[type] = (categoryMap[type] || 0) + 1;
+  const categories = useMemo(() => {
+    const categoryMap: Record<string, number> = {};
+    filtered.forEach((s) => {
+      s.indicators?.forEach((ind) => {
+        const type = ind.indicator_type || "UNKNOWN";
+        categoryMap[type] = (categoryMap[type] || 0) + 1;
+      });
     });
-  });
+    return Object.entries(categoryMap).sort((a, b) => b[1] - a[1]);
+  }, [filtered]);
 
-  const categories = Object.entries(categoryMap).sort((a, b) => b[1] - a[1]);
   const maxCat = Math.max(1, ...categories.map((c) => c[1]));
 
+  const drilldownScans = useMemo(() => {
+    if (!selectedSeverity && !selectedIndicator) return [];
+    return filtered.filter((s) => {
+      const matchesSeverity = !selectedSeverity || s.risk_level === selectedSeverity;
+      const matchesIndicator =
+        !selectedIndicator ||
+        (s.indicators || []).some((ind) => (ind.indicator_type || "UNKNOWN") === selectedIndicator);
+      return matchesSeverity && matchesIndicator;
+    });
+  }, [filtered, selectedSeverity, selectedIndicator]);
+
+  const clearSelection = () => {
+    setSelectedSeverity(null);
+    setSelectedIndicator(null);
+  };
+
   return (
-    <div>
-      <div className="filter-row">
-        <label style={{ fontSize: 13, fontWeight: 700, color: "#64748B" }}>Filter by Input Type:</label>
+    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <div className="filter-row" style={{ alignItems: "center" }}>
+        <label htmlFor="risk-analytics-type-filter" style={{ fontSize: 13, fontWeight: 700, color: "var(--text-sub)" }}>
+          Filter by Input Type:
+        </label>
         <select
+          id="risk-analytics-type-filter"
           value={filterType}
           onChange={(e) => setFilterType(e.target.value)}
           className="input-field"
@@ -47,82 +76,171 @@ export const RiskAnalytics: React.FC<RiskAnalyticsProps> = ({ scans }) => {
           <option value="message">Messages</option>
           <option value="screenshot">Screenshots</option>
         </select>
+        {(selectedSeverity || selectedIndicator) && (
+          <button type="button" className="btn btn-ghost" onClick={clearSelection}>
+            Clear Selection
+          </button>
+        )}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
-        {/* Risk Distribution Chart */}
+      <div className="grid-2">
+        {/* Interactive Risk Distribution Chart */}
         <div className="card">
-          <h2 style={{ fontSize: 16, fontWeight: 800, marginBottom: 16 }}>Risk Severity Distribution</h2>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
+            <h2 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>Risk Severity Distribution</h2>
+            <span style={{ fontSize: 11.5, color: "var(--text-dim)" }}>Click a bar to filter scans</span>
+          </div>
           <div className="chart-bar-container">
-            <div className="chart-bar-col">
-              <span className="chart-bar-count">{counts.low}</span>
-              <div
-                className="chart-bar-rect"
-                style={{ height: `${(counts.low / maxRisk) * 100}%`, background: "#22C55E" }}
-              />
-              <span className="chart-bar-label">Low (0-24)</span>
-            </div>
-
-            <div className="chart-bar-col">
-              <span className="chart-bar-count">{counts.medium}</span>
-              <div
-                className="chart-bar-rect"
-                style={{ height: `${(counts.medium / maxRisk) * 100}%`, background: "#F59E0B" }}
-              />
-              <span className="chart-bar-label">Med (25-49)</span>
-            </div>
-
-            <div className="chart-bar-col">
-              <span className="chart-bar-count">{counts.high}</span>
-              <div
-                className="chart-bar-rect"
-                style={{ height: `${(counts.high / maxRisk) * 100}%`, background: "#EA580C" }}
-              />
-              <span className="chart-bar-label">High (50-74)</span>
-            </div>
-
-            <div className="chart-bar-col">
-              <span className="chart-bar-count">{counts.critical}</span>
-              <div
-                className="chart-bar-rect"
-                style={{ height: `${(counts.critical / maxRisk) * 100}%`, background: "#EF4444" }}
-              />
-              <span className="chart-bar-label">Crit (75-100)</span>
-            </div>
+            {[
+              { key: "low", label: "Low (0-24)", count: counts.low, color: "#22C55E" },
+              { key: "medium", label: "Med (25-49)", count: counts.medium, color: "#F59E0B" },
+              { key: "high", label: "High (50-74)", count: counts.high, color: "#EA580C" },
+              { key: "critical", label: "Crit (75-100)", count: counts.critical, color: "#EF4444" },
+            ].map((bar) => {
+              const isSelected = selectedSeverity === bar.key;
+              return (
+                <button
+                  key={bar.key}
+                  type="button"
+                  className={`chart-bar-col analytics-bar-btn ${isSelected ? "selected" : ""}`}
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedSeverity(isSelected ? null : bar.key)}
+                >
+                  <span className="chart-bar-count">{bar.count}</span>
+                  <div
+                    className="chart-bar-rect"
+                    style={{
+                      height: `${Math.max(4, (bar.count / maxRisk) * 100)}%`,
+                      background: bar.color,
+                    }}
+                  />
+                  <span className="chart-bar-label">{bar.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Top Scam Categories */}
+        {/* Interactive Top Scam Categories */}
         <div className="card">
-          <h2 style={{ fontSize: 16, fontWeight: 800, marginBottom: 16 }}>Top Triggered Scam Indicators</h2>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
+            <h2 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>Top Triggered Scam Indicators</h2>
+            <span style={{ fontSize: 11.5, color: "var(--text-dim)" }}>Click an indicator to inspect</span>
+          </div>
           {categories.length === 0 ? (
-            <p style={{ textAlign: "center", color: "#64748B", padding: "40px 0" }}>
+            <p style={{ textAlign: "center", color: "var(--text-dim)", padding: "40px 0" }}>
               No threat indicators detected yet in filtered scans.
             </p>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {categories.slice(0, 5).map(([cat, count]) => (
-                <div key={cat}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
-                    <span>{cat.replace(/_/g, " ")}</span>
-                    <span style={{ color: "#64748B" }}>{count} times</span>
-                  </div>
-                  <div style={{ height: 8, background: "#E2E8F0", borderRadius: 4, overflow: "hidden" }}>
-                    <div
-                      style={{
-                        height: "100%",
-                        width: `${(count / maxCat) * 100}%`,
-                        background: "#1F4FD8",
-                        borderRadius: 4
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {categories.slice(0, 6).map(([cat, count]) => {
+                const isSelected = selectedIndicator === cat;
+                const isUnverified = cat === "UNVERIFIED_EVIDENCE_SOURCE" || cat.startsWith("UNVERIFIED_");
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`analytics-indicator-btn ${isSelected ? "selected" : ""}`}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedIndicator(isSelected ? null : cat)}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700, marginBottom: 5, gap: 8 }}>
+                      <span style={{ textAlign: "left", wordBreak: "break-word" }}>
+                        {cat.replace(/_/g, " ")}
+                        {isUnverified && (
+                          <span style={{ marginLeft: 6, fontSize: 10.5, color: "#fbbf24" }}>(Unverified)</span>
+                        )}
+                      </span>
+                      <span style={{ color: "var(--text-dim)", whiteSpace: "nowrap" }}>
+                        {count} {count === 1 ? "time" : "times"}
+                      </span>
+                    </div>
+                    <div style={{ height: 8, background: "rgba(148, 163, 184, 0.2)", borderRadius: 4, overflow: "hidden" }}>
+                      <div
+                        style={{
+                          height: "100%",
+                          width: `${(count / maxCat) * 100}%`,
+                          background: isUnverified ? "#f59e0b" : "#38bdf8",
+                          borderRadius: 4,
+                        }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
+
+      {/* Interactive Drill-Down Panel */}
+      {(selectedSeverity || selectedIndicator) && (
+        <div className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+            <div>
+              <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>
+                Matching Scans ({drilldownScans.length})
+              </h3>
+              <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
+                {selectedSeverity ? `Severity: ${selectedSeverity.toUpperCase()}` : ""}
+                {selectedSeverity && selectedIndicator ? " · " : ""}
+                {selectedIndicator ? `Indicator: ${selectedIndicator}` : ""}
+              </span>
+            </div>
+            <button type="button" className="btn btn-ghost" onClick={clearSelection}>
+              Clear Selection
+            </button>
+          </div>
+
+          {drilldownScans.length === 0 ? (
+            <p style={{ color: "var(--text-dim)", fontSize: 13 }}>No scans match this combination.</p>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Target / Domain</th>
+                    <th>Score</th>
+                    <th>Severity</th>
+                    <th>Recorded At</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {drilldownScans.slice(0, 25).map((s) => (
+                    <tr key={s.id}>
+                      <td style={{ fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>{s.scan_type}</td>
+                      <td style={{ maxWidth: 260, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {s.normalized_domain || s.submitted_content}
+                      </td>
+                      <td style={{ fontWeight: 800 }}>{s.risk_score} / 100</td>
+                      <td>
+                        <span className={`badge badge-${s.risk_level}`}>{s.risk_level}</span>
+                      </td>
+                      <td style={{ fontSize: 12, color: "var(--text-dim)" }}>
+                        {new Date(s.created_at).toLocaleString()}
+                      </td>
+                      <td>
+                        {onOpenScanDetails && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            style={{ padding: "4px 10px", fontSize: 11.5 }}
+                            onClick={() => onOpenScanDetails(s.id)}
+                          >
+                            Open Scan Details →
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

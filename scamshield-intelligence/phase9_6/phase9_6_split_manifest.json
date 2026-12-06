@@ -1,0 +1,68 @@
+{
+  "protocol_version": "9.6.0",
+  "generated_at": "2026-12-04T10:38:19Z",
+  "held_out_providers": [
+    "firebaseapp.com",
+    "netlify.app",
+    "web.app"
+  ],
+  "inventory_file": "scamshield-intelligence/phase9_6/inventory_sha256.json",
+  "inventory_file_count": 93,
+  "contamination_register_count": 1960,
+  "historical_fn_regression_count": 2,
+  "splits": {
+    "train": {
+      "path": "scamshield-intelligence/phase9_6/train.csv",
+      "sha256": "6173d38f0ef5a946b3d1417d6d7903a03e0d16ee0f4ce5c5787634ca8e03b910",
+      "count": 7132,
+      "unique_evaluation_groups": 4948,
+      "label_counts": {
+        "CONFIRMED_LEGITIMATE": 72,
+        "LIKELY_LEGITIMATE": 3544,
+        "CONFIRMED_MALICIOUS": 3516
+      }
+    },
+    "calibration": {
+      "path": "scamshield-intelligence/phase9_6/calibration.csv",
+      "sha256": "c0bcb9e72b3d60a30adf1c634d9c678fd37396f6c57ec1294487e1c7ef9b7f4e",
+      "count": 1395,
+      "unique_evaluation_groups": 1060,
+      "label_counts": {
+        "CONFIRMED_LEGITIMATE": 22,
+        "LIKELY_LEGITIMATE": 744,
+        "CONFIRMED_MALICIOUS": 629
+      }
+    },
+    "dev_val": {
+      "path": "scamshield-intelligence/phase9_6/dev_val.csv",
+      "sha256": "6a39c7ff8544fb07e29a8261de8176347a8877253c0cc9cb1b798d3630d9c610",
+      "count": 1605,
+      "unique_evaluation_groups": 1061,
+      "label_counts": {
+        "CONFIRMED_LEGITIMATE": 19,
+        "LIKELY_LEGITIMATE": 763,
+        "CONFIRMED_MALICIOUS": 823
+      }
+    },
+    "locked_final_test": {
+      "path": "scamshield-intelligence/phase9_6/locked_final_test.csv",
+      "sha256": "1a03ba930a1da53027f76c1b6daac40ab9c7b7b1fce79da84388206135f1b6ab",
+      "count": 30,
+      "unique_evaluation_groups": 30,
+      "label_counts": {
+        "LIKELY_LEGITIMATE": 20,
+        "CONFIRMED_MALICIOUS": 10
+      }
+    },
+    "provider_heldout_eval": {
+      "path": "scamshield-intelligence/phase9_6/provider_heldout_eval.csv",
+      "sha256": "e00ba447be0c62d51906d5a7110d1ef369acc0334a5b596b4fb42999e5415bbd",
+      "count": 12,
+      "unique_evaluation_groups": 12,
+      "label_counts": {
+        "CONFIRMED_MALICIOUS": 2,
+        "CONFIRMED_LEGITIMATE": 10
+      }
+    }
+  }
+}

@@ -10,27 +10,73 @@
 })(typeof self !== "undefined" ? self : this, function () {
 
   const BRANDS = [
-    { name: "Paytm", token: "paytm", domains: ["paytm.com", "paytmbank.com", "paytmpayments.com"], lookalikes: ["paytrn", "pay-tm", "paytmm", "payt-m"] },
-    { name: "Amazon", token: "amazon", domains: ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amazonaws.com"], lookalikes: ["amaz0n", "amazn", "amazon-security", "amzon"] },
+    { name: "Paytm", token: "paytm", domains: ["paytm.com", "paytm.in", "paytmbank.com", "paytmpayments.com"], lookalikes: ["paytrn", "pay-tm", "paytmm", "payt-m"] },
+    { name: "Amazon", token: "amazon", domains: ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amazonaws.com", "amazon.jobs"], lookalikes: ["amaz0n", "amazn", "amazon-security", "amzon"] },
     { name: "PayPal", token: "paypal", domains: ["paypal.com", "paypal.me"], lookalikes: ["paypa1", "pay-pal", "paypai", "paypal-verify"] },
     { name: "SBI / State Bank", token: "sbi", domains: ["onlinesbi.sbi", "sbi.co.in", "sbi.bank.in", "sbi.co"], lookalikes: ["sbi-reward", "onlinesbi-kyc", "sbikyc", "sbi-secure-login"] },
-    { name: "HDFC Bank", token: "hdfcbank", domains: ["hdfcbank.com", "hdfcbank.net"], lookalikes: ["hdfc-update", "hdfc-netbanking", "hdfcbank-kyc"] },
+    { name: "HDFC Bank", token: "hdfcbank", domains: ["hdfcbank.com", "hdfcbank.net", "hdfc.com"], lookalikes: ["hdfc-update", "hdfc-netbanking", "hdfcbank-kyc"] },
     { name: "Netflix", token: "netflix", domains: ["netflix.com"], lookalikes: ["netflx", "netflix-login", "netfIix"] },
     { name: "Google", token: "google", domains: ["google.com", "google.co.in", "gstatic.com", "googleapis.com", "youtube.com", "accounts.google.com"], lookalikes: ["g00gle", "google-security", "googIe"] },
     { name: "Microsoft", token: "microsoft", domains: ["microsoft.com", "microsoftonline.com", "live.com", "office.com", "outlook.com"], lookalikes: ["micros0ft", "microsoft-verify"] },
     { name: "GitHub", token: "github", domains: ["github.com", "github.io"], lookalikes: ["g1thub", "github-auth"] },
-    { name: "Apple", token: "apple", domains: ["apple.com", "icloud.com"], lookalikes: ["appl0", "apple-id-verify"] }
+    { name: "Apple", token: "apple", domains: ["apple.com", "icloud.com"], lookalikes: ["appl0", "apple-id-verify"] },
+    { name: "LinkedIn", token: "linkedin", domains: ["linkedin.com", "licdn.com"], lookalikes: ["1inkedin", "linkedln", "linkedin-verify"] },
+    { name: "IRCTC", token: "irctc", domains: ["irctc.co.in", "indianrail.gov.in"], lookalikes: ["irctc-lucky", "irctc-refund"] },
+    { name: "Razorpay", token: "razorpay", domains: ["razorpay.com", "rzp.io"], lookalikes: ["razorpay-refund", "raz0rpay"] },
+    { name: "India Post", token: "indiapost", domains: ["indiapost.gov.in"], lookalikes: ["indiapost-fee", "indiapost-tracking", "indiapost-parcel"] },
+    { name: "Mozilla", token: "mozilla", domains: ["mozilla.org", "support.mozilla.org"], lookalikes: ["moz1lla", "mozilla-support-fix"] },
+    { name: "MIT", token: "mit", domains: ["mit.edu", "ocw.mit.edu"], lookalikes: [] },
+    { name: "F-Droid", token: "fdroid", domains: ["f-droid.org"], lookalikes: ["f-dr0id"] }
   ];
 
+  const VERIFIED_BRAND_REGISTRY = BRANDS.map((b) => ({
+    brand: b.name,
+    verified_domains: b.domains,
+    verification_source: "official_domain_registry",
+    verification_status: "verified"
+  }));
+
+  const VERIFIED_OAUTH_PROVIDERS = [
+    { provider: "LinkedIn", domains: ["linkedin.com"], paths: ["/oauth/", "/uas/login"] },
+    { provider: "Google", domains: ["accounts.google.com"], paths: ["/o/oauth2/", "/signin/oauth"] },
+    { provider: "Apple", domains: ["appleid.apple.com"], paths: ["/auth/authorize"] },
+    { provider: "Microsoft", domains: ["login.microsoftonline.com", "login.live.com"], paths: ["/oauth2/", "/authorize"] },
+    { provider: "GitHub", domains: ["github.com"], paths: ["/login/oauth/"] }
+  ];
+
+  function normalizeHost(rawHost) {
+    return String(rawHost || "").toLowerCase().trim().replace(/\.+$/, "");
+  }
+
   function isOfficialHost(host, brand) {
-    if (!host || !brand || !brand.domains) return false;
-    return brand.domains.some((d) => host === d || host.endsWith("." + d));
+    const clean = normalizeHost(host);
+    if (!clean || !brand || !brand.domains) return false;
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(clean) || clean.includes(":")) return false;
+    return brand.domains.some((d) => clean === d || clean.endsWith("." + d));
   }
 
   function isKnownOfficialHost(host) {
-    if (!host) return false;
-    const clean = host.toLowerCase().trim();
+    const clean = normalizeHost(host);
+    if (!clean) return false;
     return BRANDS.some((b) => isOfficialHost(clean, b));
+  }
+
+  function classifyOAuthRedirect(targetUrl) {
+    try {
+      const u = new URL(String(targetUrl || ""));
+      const host = normalizeHost(u.hostname);
+      const pathLower = u.pathname.toLowerCase();
+      const hasOAuthParams = u.searchParams.has("client_id") || u.searchParams.has("redirect_uri") || u.searchParams.has("response_type");
+      const matched = VERIFIED_OAUTH_PROVIDERS.find(
+        (p) => p.domains.some((d) => host === d || host.endsWith("." + d)) && p.paths.some((px) => pathLower.includes(px))
+      );
+      if (matched && hasOAuthParams) {
+        return { isVerifiedOAuth: true, provider: matched.provider, host };
+      }
+      return { isVerifiedOAuth: false, provider: null, host };
+    } catch {
+      return { isVerifiedOAuth: false, provider: null, host: "" };
+    }
   }
 
   const RISKY_TLDS = new Set([
@@ -82,7 +128,7 @@
       return [{ category: "URL_STRUCTURE", severity: "HIGH", reason: "Invalid or malformed URL syntax" }];
     }
 
-    const host = url.hostname.toLowerCase();
+    const host = normalizeHost(url.hostname);
     const full = url.href.toLowerCase();
 
     // 1. Userinfo credential spoofing (e.g., https://microsoft.com@evil.com)
@@ -165,6 +211,20 @@
         continue;
       }
 
+      // Official domain embedded inside deceptive subdomain (e.g. rzp.io.attacker-verify.xyz)
+      if (parts.length > 2) {
+        const subdomainPart = parts.slice(0, -2).join(".");
+        const embeddedDomain = b.domains.find((d) => subdomainPart === d || subdomainPart.endsWith("." + d));
+        if (embeddedDomain) {
+          evidence.push({
+            category: "BRAND_IMPERSONATION",
+            severity: "HIGH",
+            reason: `Official ${b.name} domain '${embeddedDomain}' appears inside deceptive subdomain on unofficial host [${host}]`
+          });
+          continue;
+        }
+      }
+
       // Explicit lookalike check
       for (const trick of b.lookalikes) {
         if (host.includes(trick)) {
@@ -232,7 +292,8 @@
 
     // 1. OTP Request (English & Hinglish)
     if (!hasOtpNegation) {
-      const otpPattern = isWebpageContext
+      const hasSuspiciousLink = /https?:\/\/|bit\.ly|tinyurl|\.xyz|\.top|\.click|\.site/i.test(text);
+      const otpPattern = (isWebpageContext || !hasSuspiciousLink)
         ? /(share|send|tell|reveal|reply\s+with)\b.{0,25}\b(otp|one[-\s]time\s+password|verification\s+code|6-digit\s+code)\b/i
         : /(share|send|tell|provide|enter|reveal|reply\s+with)\b.{0,25}\b(otp|one[-\s]time\s+password|verification\s+code|6-digit\s+code)\b/i;
       if (otpPattern.test(text)) {
@@ -293,8 +354,10 @@
       });
     }
 
-    // 5. Courier / Customs Parcel Extortion (HIGH)
-    if (/\b(?:parcel|courier|customs|package|shipment|india\s*post)\b/i.test(text) &&
+    // 5. Courier / Customs Parcel Extortion (HIGH) — guard against legitimate "no fee" / "released from customs" notices
+    const hasCourierNegation = /\b(?:no\s+(?:extra\s+)?(?:fee|fees|charges?|customs\s*duty)|released\s+from\s+customs|cleared\s+customs)\b/i.test(text);
+    if (!hasCourierNegation &&
+        /\b(?:parcel|courier|customs|package|shipment|india\s*post)\b/i.test(text) &&
         /\b(?:fee|fine|pay|release|held|seized|customs\s*duty)\b/i.test(text)) {
       evidence.push({
         category: "COURIER_CUSTOMS",
@@ -403,8 +466,19 @@
       };
     }
 
-    let score = 0;
+    // Deduplicate identical category+reason signals before scoring
+    const seenEvidence = new Set();
+    const uniqueEvidence = [];
     for (const e of evidence) {
+      const key = `${e.category}::${e.reason}`;
+      if (!seenEvidence.has(key)) {
+        seenEvidence.add(key);
+        uniqueEvidence.push(e);
+      }
+    }
+
+    let score = 0;
+    for (const e of uniqueEvidence) {
       if (e.severity === "CRITICAL") score += 85;
       else if (e.severity === "HIGH") score += 42;
       else if (e.severity === "MEDIUM") score += 20;
@@ -532,8 +606,26 @@
       }
     }
 
-    // 2. Urgent / Threatening Extortion
-    if (/\b(account\s+suspended|deactivated|blocked\s+today|terminate\s+access|urgent\s+action|legal\s+action|court\s+order)\b/i.test(fullText)) {
+    const senderHost = address.includes("@") ? address.split("@")[1].trim() : "";
+    const isOfficialSender = Boolean(senderHost && isKnownOfficialHost(senderHost));
+
+    // Embedded link scanning first so urgency/OTP rules have full context
+    const embeddedLinkEvidence = [];
+    const urlMatches = fullText.match(/https?:\/\/[^\s]+/gi) || [];
+    for (const u of urlMatches) {
+      const linkEvidence = analyzeUrl(u);
+      for (const e of linkEvidence) {
+        embeddedLinkEvidence.push({
+          category: e.category,
+          severity: e.severity,
+          reason: `[Embedded Link] ${e.reason}`
+        });
+      }
+    }
+
+    // 2. Urgent / Threatening Extortion (skip blanket HIGH urgency on verified official senders with clean links)
+    if ((!isOfficialSender || embeddedLinkEvidence.length > 0) &&
+        /\b(account\s+suspended|deactivated|blocked\s+today|terminate\s+access|urgent\s+action|legal\s+action|court\s+order)\b/i.test(fullText)) {
       evidence.push({
         category: "URGENCY",
         severity: "HIGH",
@@ -541,8 +633,10 @@
       });
     }
 
-    // 3. Credential or OTP bait
-    if (/\b(share\s+your\s+otp|enter\s+otp|verify\s+kyc|confirm\s+password|update\s+security\s+pin)\b/i.test(fullText)) {
+    // 3. Credential or OTP bait (respect OTP negation)
+    const hasEmailOtpNegation = /(do\s+not|never|don't)\s+(share|give|send|disclose)\s+.*(otp|code|pin|password)/i.test(fullText);
+    if (!hasEmailOtpNegation &&
+        /\b(share\s+(?:your\s+)?otp|enter\s+otp|verify\s+kyc|confirm\s+password|update\s+security\s+pin)\b/i.test(fullText)) {
       evidence.push({
         category: "OTP_REQUEST",
         severity: "HIGH",
@@ -559,17 +653,8 @@
       });
     }
 
-    // 5. Embedded link scanning
-    const urlMatches = fullText.match(/https?:\/\/[^\s]+/gi) || [];
-    for (const u of urlMatches) {
-      const linkEvidence = analyzeUrl(u);
-      for (const e of linkEvidence) {
-        evidence.push({
-          category: e.category,
-          severity: e.severity,
-          reason: `[Embedded Link] ${e.reason}`
-        });
-      }
+    for (const e of embeddedLinkEvidence) {
+      evidence.push(e);
     }
 
     return evidence;
@@ -790,9 +875,9 @@
       });
     }
 
-    // 3. Reverse Collect / PIN entry deceit
-    if (/(?:enter|type|share|input|put|provide)\s+(?:your\s+)?(?:(?:\d+[- ]?digit|secret|4|6)\s+)?(?:upi\s+)?(?:pin|code|password)\s+to\s+(?:receive|claim|accept|credit|get\s+refund)/i.test(text) ||
-        /(?:enter|type|input|put).*(?:pin|secret\s*code).*(?:receive|claim|get\s*refund|credit|accept)/i.test(text)) {
+    // 3. Reverse Collect / PIN or OTP entry deceit
+    if (/(?:enter|type|share|input|put|provide)\s+(?:your\s+)?(?:(?:\d+[- ]?digit|secret|4|6)\s+)?(?:upi\s+)?(?:pin|otp|code|password)\s+to\s+(?:receive|claim|accept|credit|get\s+refund)/i.test(text) ||
+        /(?:enter|type|input|put|share).*(?:pin|otp|secret\s*code).*(?:receive|claim|get\s*refund|credit|accept)/i.test(text)) {
       evidence.push({
         category: "REVERSE_COLLECT_FRAUD",
         severity: "CRITICAL",
@@ -800,13 +885,44 @@
       });
     }
 
-    // 4. Fake Refund or Cashback bait
+    // 4. Fake Refund or Cashback bait & Collect Request to Receive Money
     if (/(?:refund\s+(?:of\s+)?₹?\s*\d+|cashback\s+(?:of\s+)?₹?\s*\d+|lottery\s+winner|kbc\s+lucky\s+draw)/i.test(text) &&
         /(?:claim|transfer|scan|upi|deposit|processing\s+fee)/i.test(text)) {
       evidence.push({
         category: "ADVANCE_FEE_FRAUD",
         severity: "HIGH",
         reason: "Promises unverified lottery or refund reward in exchange for upfront fee or collect authorization"
+      });
+    }
+
+    // 4b. Fake UPI Collect Request / Payment Reversal / Recovery Link
+    if (/(?:approve|accept|confirm)\s+(?:the\s+)?(?:upi\s+)?collect\s+(?:request|notification)\s+to\s+(?:receive|get|claim|credit)/i.test(text) ||
+        /(?:collect\s+request\s+for\s+(?:refund|cashback)|payment\s+reversal\s+link|failed\s+payment\s+recovery)/i.test(text)) {
+      evidence.push({
+        category: "REVERSE_COLLECT_FRAUD",
+        severity: "CRITICAL",
+        reason: "Collect-request scam: approving a UPI collect request ALWAYS debits your account and never credits a refund."
+      });
+    }
+
+    // 4c. Fake Customer Support Phone Numbers paired with refund/KYC/payment recovery
+    if (/(?:customer\s*care|helpline|support\s*(?:no|number|desk)|refund\s*desk)/i.test(text) &&
+        /(?:\+91[\s-]?)?[6-9]\d{9}\b/.test(text) &&
+        !(/\b1800[\s-]?\d{3,8}\b/.test(text))) {
+      evidence.push({
+        category: "FAKE_SUPPORT_NUMBER",
+        severity: "HIGH",
+        reason: "Lists a personal 10-digit mobile number as customer care/refund support (legitimate banks use official 1800 helplines or in-app support)."
+      });
+    }
+
+    // 4d. Fake Settlement Claim combined with urgency or credential request
+    if (/(?:settlement\s+(?:is\s+)?confirmed|bank\s+settled|payment\s+settled)/i.test(text) &&
+        /(?:share|send|enter|otp|pin|immediately|urgent|http)/i.test(text)) {
+      evidence.push({
+        category: "FAKE_SETTLEMENT_CLAIM",
+        severity: "HIGH",
+        reason: "Claims bank settlement is confirmed while requesting OTP/PIN or urgent action; settlement cannot be verified from a message."
       });
     }
 
@@ -851,12 +967,14 @@
     });
 
     if (/(?:payment\s+successful|sent\s+successfully|paid\s+to|transfer\s+complete)/i.test(text)) {
-      // Check for missing banking reference / UTR
-      if (!/(?:upi\s*ref|utr|rrn|transaction\s*id|txn\s*id|ref\s*no)/i.test(text)) {
+      // Check for missing or malformed banking reference / UTR (standard NPCI UPI RRN is 12 digits)
+      const hasRefLabel = /(?:upi\s*ref|utr|rrn|transaction\s*id|txn\s*id|ref\s*no)/i.test(text);
+      const hasValid12DigitRef = /\b\d{12}\b/.test(text);
+      if (!hasRefLabel || (!hasValid12DigitRef && /(?:utr|rrn|upi\s*ref)\s*[:=#-]?\s*(?:x+|0{6,}|\d{1,7}\b)/i.test(text))) {
         evidence.push({
           category: "SUSPICIOUS_PAYMENT_CONFIRMATION",
           severity: "MEDIUM",
-          reason: "Screenshot claims payment success but lacks standard 12-digit UPI UTR / RRN banking reference"
+          reason: "Screenshot claims payment success but lacks a valid 12-digit UPI UTR / RRN banking reference"
         });
       }
     }
@@ -904,9 +1022,20 @@
       };
     }
 
+    let mlInput = content;
+    if (task === "url" && typeof content === "string") {
+      try {
+        const parsedForMl = new URL(content.startsWith("http") ? content : "http://" + content);
+        // Strip arbitrary OAuth/query/hash parameters from char_wb URL ML input so query tokens do not drown out the domain
+        mlInput = `${parsedForMl.protocol}//${parsedForMl.hostname}${parsedForMl.pathname}`;
+      } catch {
+        mlInput = content;
+      }
+    }
+
     let mlResult = null;
     try {
-      mlResult = ml.predict(task, content, options);
+      mlResult = ml.predict(task, mlInput, options);
     } catch (err) {
       console.warn(`[ScamEngine] ML prediction error for ${task}:`, err);
       return {
@@ -925,14 +1054,20 @@
     }
 
     const isGatePassed = mlResult.is_production_ready === true;
-    const isExperimentalAllowed = options.allowExperimental === true;
 
-    // Only allow ML to adjust risk score if production gate passed OR experimental mode explicitly opted in
-    if (!isGatePassed && !isExperimentalAllowed) {
+    // Keep unvalidated ML models (is_production_ready !== true) strictly in shadow mode:
+    // even when allowExperimental is enabled, attach ml_result diagnostics without mutating risk_score or risk_level.
+    if (!isGatePassed) {
       return {
         ...ruleRisk,
-        detection_method: "rules",
-        ml_result: mlResult
+        detection_method: options.allowExperimental === true ? "rules (ml shadow)" : "rules",
+        model_confidence: mlResult.model_confidence ?? null,
+        confidence_level: mlResult.confidence_level || "unavailable",
+        predicted_class: mlResult.predicted_class || null,
+        ml_result: {
+          ...mlResult,
+          shadow_only: true
+        }
       };
     }
 
@@ -996,13 +1131,16 @@
 
       const coverage = typeof mlResult.feature_coverage === "number" ? mlResult.feature_coverage : 0;
       const coverageNote = coverage > 0 ? ` (${coverage} matched features)` : "";
+      const displayConfPct = typeof mlResult.model_confidence === "number"
+        ? Math.round(mlResult.model_confidence)
+        : Math.round(mlResult.confidence * 100);
 
       const mlEvidenceItem = {
         category: "ML_CLASSIFICATION_ALERT",
         severity,
         source: "machine_learning",
         confidence: mlResult.confidence,
-        reason: `Machine learning model flagged ${task} as [${mlResult.predicted_class}] with ${Math.round(mlResult.confidence * 100)}% confidence.${coverageNote}`
+        reason: `Machine learning model flagged ${task} as [${mlResult.predicted_class}] with ${displayConfPct}% confidence.${coverageNote}`
       };
 
       const combinedEvidence = [...ruleEvidence, mlEvidenceItem];
@@ -1061,6 +1199,7 @@
       return {
         risk_score: 0,
         risk_level: "SAFE",
+        payment_risk_status: "UNKNOWN",
         evidence: [],
         recommendations: ["No payment details provided."],
         input_type: inputType,
@@ -1105,9 +1244,19 @@
       ? evaluateUpiStates(normalizedPayee || cleanContent, evidence)
       : null;
 
+    const paymentRiskStatus =
+      hybridResult.risk_level === "CRITICAL" || hybridResult.risk_score >= 80
+        ? "CRITICAL"
+        : hybridResult.risk_level === "HIGH" || hybridResult.risk_score >= 60
+        ? "HIGH RISK"
+        : hybridResult.risk_level === "MEDIUM" || hybridResult.risk_score >= 40
+        ? "SUSPICIOUS"
+        : "SAFE INDICATION";
+
     return {
       ...hybridResult,
       ...(upiMeta || {}),
+      payment_risk_status: paymentRiskStatus,
       input_type: inputType,
       normalized_payee: normalizedPayee,
       payment_domain: paymentDomain,
@@ -1145,6 +1294,10 @@
     calculateRisk,
     combineWithMl,
     getML,
+    VERIFIED_BRAND_REGISTRY,
+    VERIFIED_OAUTH_PROVIDERS,
+    isOfficialHost,
+    classifyOAuthRedirect,
     scanUrl: (url, options = {}) => combineWithMl("url", url, analyzeUrl(url), options),
     scanText: (text, options = {}) => {
       const evidence = analyzeText(text, options);

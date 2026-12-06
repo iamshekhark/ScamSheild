@@ -14,22 +14,49 @@ serve(async (req) => {
   if (corsRes) return corsRes;
 
   try {
-    const { email, code, purpose = "registration", userId } = await req.json();
+    const { email, code, purpose = "registration", userId: bodyUserId } = await req.json();
     const cleanEmail = (email || "").toLowerCase().trim();
     const cleanCode = (code || "").trim();
 
-    if (!cleanEmail || !cleanCode || cleanCode.length !== 6) {
-      return new Response(JSON.stringify({ error: "Please enter a valid 6-digit verification code" }), {
+    if (!cleanEmail || !cleanCode || !/^\d{6}$/.test(cleanCode)) {
+      return new Response(JSON.stringify({ error_code: "INVALID_REQUEST", error: "Please enter a valid 6-digit verification code" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    let authenticatedUserId: string | null = bodyUserId || null;
+
+    if (purpose === "recipient_verification") {
+      const authHeader = req.headers.get("Authorization") || "";
+      if (!authHeader.startsWith("Bearer ")) {
+        return new Response(JSON.stringify({ error_code: "AUTH_REQUIRED", error: "Authentication required to verify an alert recipient." }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+      const token = authHeader.slice(7).trim();
+      const { data: authData, error: authErr } = await supabase.auth.getUser(token);
+      if (authErr || !authData?.user) {
+        return new Response(JSON.stringify({ error_code: "AUTH_REQUIRED", error: "Invalid or expired session. Please sign in again." }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+      if (bodyUserId && bodyUserId !== authData.user.id) {
+        return new Response(JSON.stringify({ error_code: "FORBIDDEN", error: "Cannot verify an email for another user." }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+      authenticatedUserId = authData.user.id;
+    }
+
     const now = new Date();
 
-    // 1. Fetch the latest active challenge for this email and purpose
-    const { data: challenge } = await supabase
+    // 1. Fetch the latest active challenge for this email, purpose, and user (if recipient_verification)
+    let challengeQuery = supabase
       .from("email_verification_challenges")
       .select("*")
       .eq("email_address", cleanEmail)
@@ -37,8 +64,13 @@ serve(async (req) => {
       .is("consumed_at", null)
       .gt("expires_at", now.toISOString())
       .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .limit(1);
+
+    if (purpose === "recipient_verification" && authenticatedUserId) {
+      challengeQuery = challengeQuery.eq("user_id", authenticatedUserId);
+    }
+
+    const { data: challenge } = await challengeQuery.maybeSingle();
 
     if (!challenge) {
       return new Response(JSON.stringify({
@@ -105,15 +137,16 @@ serve(async (req) => {
     }
 
     // 6. Fulfill verification purpose
-    if (purpose === "recipient_verification" && userId) {
-      await supabase
+    if (purpose === "recipient_verification" && authenticatedUserId) {
+      const { error: prefErr } = await supabase
         .from("notification_preferences")
         .upsert({
-          user_id: userId,
+          user_id: authenticatedUserId,
           recipient_email: cleanEmail,
           recipient_verified: true,
           updated_at: now.toISOString()
         }, { onConflict: "user_id" });
+      if (prefErr) throw prefErr;
     }
 
     return new Response(JSON.stringify({

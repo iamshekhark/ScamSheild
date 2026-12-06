@@ -110,7 +110,21 @@ SimpleZip.CRC_TABLE = (() => {
   return table;
 })();
 
-const EXCLUDE_DIRS = new Set(["node_modules", "dist", ".git", ".vscode"]);
+const { scanFile } = require("./secret-scanner");
+
+const EXCLUDE_DIRS = new Set([
+  "node_modules",
+  "dist",
+  ".git",
+  ".vscode",
+  ".idea",
+  "__pycache__",
+  ".pytest_cache",
+  ".temp",
+  ".cache",
+  "coverage"
+]);
+
 const EXCLUDE_FILES = new Set([
   ".env",
   ".env.local",
@@ -121,11 +135,18 @@ const EXCLUDE_FILES = new Set([
 ]);
 
 function isExcluded(name, relPath) {
-  if (name.startsWith(".env") && !name.endsWith(".example")) return true;
-  if (name.includes(".token_cache")) return true;
+  const normRel = relPath.replace(/\\/g, "/");
+  const normName = name.toLowerCase();
+
+  // Exclude all .env files except .env.example
+  if (normName.startsWith(".env") && !normName.endsWith(".example")) return true;
+  if (normName.includes(".token_cache")) return true;
   if (EXCLUDE_FILES.has(name)) return true;
-  if (name.endsWith(".log")) return true;
-  const parts = relPath.replace(/\\/g, "/").split("/");
+  if (normName.endsWith(".log")) return true;
+  if (normName.endsWith(".zip") || normName.endsWith(".tar") || normName.endsWith(".gz")) return true;
+  if (normName.endsWith(".pyc") || normName.endsWith(".pyo")) return true;
+
+  const parts = normRel.split("/");
   return parts.some((p) => EXCLUDE_DIRS.has(p));
 }
 
@@ -160,23 +181,17 @@ function packageSourceRelease() {
   const version = pkgJson.version || "2.0.0";
   const files = collectSourceFiles(ROOT_DIR);
 
-  console.log(`🔍 Auditing files for clean release...`);
+  console.log(`🔍 Running automated secret and security audit on ${files.length} release candidates...`);
 
-  // Explicit Secret Audit Check: reject any .env files or tokens
+  // Automated Secret & Security Audit
   for (const f of files) {
-    const norm = f.relPath.replace(/\\/g, "/");
-    if (norm.includes(".env") && !norm.includes(".example")) {
-      throw new Error(`CRITICAL_SECURITY_LEAK: Forbidden environment file found in release set: ${norm}`);
-    }
-    if (norm.includes("node_modules/")) {
-      throw new Error(`LEAK_DETECTED: node_modules found in release set: ${norm}`);
-    }
-    if (norm.includes(".token_cache.json")) {
-      throw new Error(`CRITICAL_SECURITY_LEAK: Token cache found in release set: ${norm}`);
+    const scanResult = scanFile(f.fullPath, f.relPath);
+    if (!scanResult.valid) {
+      throw new Error(`CRITICAL_SECURITY_LEAK: ${scanResult.reason}`);
     }
   }
 
-  console.log(`✅ Audit passed: 0 secrets, 0 node_modules, 0 live credentials.`);
+  console.log(`✅ Audit passed: 0 secrets, 0 nested archives, 0 token caches, 0 live credentials.`);
   console.log(`📦 Packaging ${files.length} clean source files into distribution archive...`);
 
   const zip = new SimpleZip();

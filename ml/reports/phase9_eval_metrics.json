@@ -1,0 +1,722 @@
+{
+  "model_version": "url-model-v3.0.0-shadow",
+  "production_active": false,
+  "dataset_splits": {
+    "train": 8644,
+    "calibration_val": 1735,
+    "independent_test": 1957,
+    "domain_overlap": 0
+  },
+  "calibration_comparison": {
+    "raw_uncalibrated": {
+      "threshold": 0.5,
+      "tp": 1064,
+      "fp": 0,
+      "tn": 888,
+      "fn": 5,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.004677,
+      "fnr_wilson_95_ci": [
+        0.001999,
+        0.010902
+      ],
+      "precision": 1.0,
+      "recall": 0.995323,
+      "f1": 0.997656,
+      "roc_auc": 0.999998,
+      "pr_auc": 0.999998,
+      "brier": 0.001542,
+      "ece": 0.003478
+    },
+    "platt_sigmoid": {
+      "threshold": 0.5,
+      "tp": 1064,
+      "fp": 0,
+      "tn": 888,
+      "fn": 5,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.004677,
+      "fnr_wilson_95_ci": [
+        0.001999,
+        0.010902
+      ],
+      "precision": 1.0,
+      "recall": 0.995323,
+      "f1": 0.997656,
+      "roc_auc": 0.999998,
+      "pr_auc": 0.999998,
+      "brier": 0.001632,
+      "ece": 0.004907
+    },
+    "isotonic": {
+      "threshold": 0.5,
+      "tp": 1064,
+      "fp": 0,
+      "tn": 888,
+      "fn": 5,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.004677,
+      "fnr_wilson_95_ci": [
+        0.001999,
+        0.010902
+      ],
+      "precision": 1.0,
+      "recall": 0.995323,
+      "f1": 0.997656,
+      "roc_auc": 0.999992,
+      "pr_auc": 0.999987,
+      "brier": 0.001697,
+      "ece": 0.002779
+    },
+    "selected_method": "sigmoid_platt"
+  },
+  "threshold_sweep": [
+    {
+      "threshold": 0.5,
+      "tp": 1064,
+      "fp": 0,
+      "tn": 888,
+      "fn": 5,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.004677,
+      "fnr_wilson_95_ci": [
+        0.001999,
+        0.010902
+      ],
+      "precision": 1.0,
+      "recall": 0.995323,
+      "f1": 0.997656,
+      "roc_auc": 0.999998,
+      "pr_auc": 0.999998,
+      "brier": 0.001632,
+      "ece": 0.004907
+    },
+    {
+      "threshold": 0.65,
+      "tp": 1064,
+      "fp": 0,
+      "tn": 888,
+      "fn": 5,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.004677,
+      "fnr_wilson_95_ci": [
+        0.001999,
+        0.010902
+      ],
+      "precision": 1.0,
+      "recall": 0.995323,
+      "f1": 0.997656,
+      "roc_auc": 0.999998,
+      "pr_auc": 0.999998,
+      "brier": 0.001632,
+      "ece": 0.004907
+    },
+    {
+      "threshold": 0.75,
+      "tp": 1064,
+      "fp": 0,
+      "tn": 888,
+      "fn": 5,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.004677,
+      "fnr_wilson_95_ci": [
+        0.001999,
+        0.010902
+      ],
+      "precision": 1.0,
+      "recall": 0.995323,
+      "f1": 0.997656,
+      "roc_auc": 0.999998,
+      "pr_auc": 0.999998,
+      "brier": 0.001632,
+      "ece": 0.004907
+    },
+    {
+      "threshold": 0.85,
+      "tp": 1062,
+      "fp": 0,
+      "tn": 888,
+      "fn": 7,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.006548,
+      "fnr_wilson_95_ci": [
+        0.003175,
+        0.013455
+      ],
+      "precision": 1.0,
+      "recall": 0.993452,
+      "f1": 0.996715,
+      "roc_auc": 0.999998,
+      "pr_auc": 0.999998,
+      "brier": 0.001632,
+      "ece": 0.004907
+    },
+    {
+      "threshold": 0.9,
+      "tp": 1061,
+      "fp": 0,
+      "tn": 888,
+      "fn": 8,
+      "n_legit": 888,
+      "n_mal": 1069,
+      "fpr": 0.0,
+      "fpr_wilson_95_ci": [
+        0.0,
+        0.004307
+      ],
+      "fnr": 0.007484,
+      "fnr_wilson_95_ci": [
+        0.003797,
+        0.014698
+      ],
+      "precision": 1.0,
+      "recall": 0.992516,
+      "f1": 0.996244,
+      "roc_auc": 0.999998,
+      "pr_auc": 0.999998,
+      "brier": 0.001632,
+      "ece": 0.004907
+    }
+  ],
+  "per_category_legitimate_fpr": {
+    "developer_and_documentation_sites": {
+      "n_legit": 2,
+      "fp_at_0.50": 0,
+      "fpr_at_0.50": 0.0,
+      "fp_at_0.75": 0,
+      "fpr_at_0.75": 0.0
+    },
+    "ecommerce_and_marketplace_sites": {
+      "n_legit": 2,
+      "fp_at_0.50": 0,
+      "fpr_at_0.50": 0.0,
+      "fp_at_0.75": 0,
+      "fpr_at_0.75": 0.0
+    },
+    "government_and_education_sites": {
+      "n_legit": 4,
+      "fp_at_0.50": 0,
+      "fpr_at_0.50": 0.0,
+      "fp_at_0.75": 0,
+      "fpr_at_0.75": 0.0
+    },
+    "legitimate_support_sites": {
+      "n_legit": 1,
+      "fp_at_0.50": 0,
+      "fpr_at_0.50": 0.0,
+      "fp_at_0.75": 0,
+      "fpr_at_0.75": 0.0
+    },
+    "official_login_and_oauth": {
+      "n_legit": 1,
+      "fp_at_0.50": 0,
+      "fpr_at_0.50": 0.0,
+      "fp_at_0.75": 0,
+      "fpr_at_0.75": 0.0
+    },
+    "tranco_ranked_domain": {
+      "n_legit": 878,
+      "fp_at_0.50": 0,
+      "fpr_at_0.50": 0.0,
+      "fp_at_0.75": 0,
+      "fpr_at_0.75": 0.0
+    }
+  },
+  "fpr_target_0_10_pct_met_at_0_50": false,
+  "phase5_baseline_vs_candidate": {
+    "baselines": {
+      "url-model-v1.0.0": {
+        "fp": 8,
+        "fn": 0,
+        "cases": [
+          {
+            "name": "UiPath Root",
+            "url": "https://uipath.com/",
+            "expected": "legitimate",
+            "category": "tech_vendor",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "UiPath Account Root",
+            "url": "https://account.uipath.com/",
+            "expected": "legitimate",
+            "category": "auth_oauth",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "UiPath OIDC Login",
+            "url": "https://account.uipath.com/u/login?state=hKFo2SBx&protocol=oauth2&response_type=code&scope=openid%20profile%20email",
+            "expected": "legitimate",
+            "category": "auth_oauth",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "Amazon India Cart",
+            "url": "https://www.amazon.in/gp/cart/view.html",
+            "expected": "legitimate",
+            "category": "ecommerce",
+            "prob_threat": 0.2258,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Amazon Jobs",
+            "url": "https://www.amazon.jobs/en/",
+            "expected": "legitimate",
+            "category": "ecommerce",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Paytm OAuth",
+            "url": "https://accounts.paytm.com/oauth2/authorize?client_id=web&response_type=code",
+            "expected": "legitimate",
+            "category": "payment",
+            "prob_threat": 0.6452,
+            "pred": "malicious"
+          },
+          {
+            "name": "Razorpay Signin",
+            "url": "https://dashboard.razorpay.com/signin",
+            "expected": "legitimate",
+            "category": "payment",
+            "prob_threat": 0.6129,
+            "pred": "malicious"
+          },
+          {
+            "name": "IRCTC Portal",
+            "url": "https://www.irctc.co.in/nget/train-search",
+            "expected": "legitimate",
+            "category": "government",
+            "prob_threat": 0.5806,
+            "pred": "malicious"
+          },
+          {
+            "name": "Indian Railways",
+            "url": "https://www.indianrail.gov.in/enquiry/StaticPages/StaticEnquiry.jsp",
+            "expected": "legitimate",
+            "category": "government",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "India Post",
+            "url": "https://www.indiapost.gov.in/vas/Pages/IndiaPostHome.aspx",
+            "expected": "legitimate",
+            "category": "government",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "Mozilla Support",
+            "url": "https://support.mozilla.org/en-US/kb/recover-lost-or-forgotten-password",
+            "expected": "legitimate",
+            "category": "support",
+            "prob_threat": 0.9677,
+            "pred": "malicious"
+          },
+          {
+            "name": "MIT OCW",
+            "url": "https://ocw.mit.edu/courses/",
+            "expected": "legitimate",
+            "category": "education",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Microsoft Entra OAuth",
+            "url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=0000&response_type=code&redirect_uri=https%3A%2F%2Fportal.azure.com",
+            "expected": "legitimate",
+            "category": "auth_oauth",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "SBI Impersonation (Malicious)",
+            "url": "http://sbi-reward-points-claim.xyz/update-kyc",
+            "expected": "malicious",
+            "category": "brand_impersonation",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "Amazon Lookalike (Malicious)",
+            "url": "https://amaz0n-security-verify.xyz/login",
+            "expected": "malicious",
+            "category": "brand_impersonation",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "UiPath Lookalike (Malicious)",
+            "url": "https://uipath-login.example/verify",
+            "expected": "malicious",
+            "category": "brand_impersonation",
+            "prob_threat": 0.7097,
+            "pred": "malicious"
+          },
+          {
+            "name": "Subdomain Spoof OAuth (Malicious)",
+            "url": "https://accounts.google.com.verify-session.xyz/oauth",
+            "expected": "malicious",
+            "category": "credential_harvesting",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "Raw IP Banking Phish (Malicious)",
+            "url": "http://192.168.10.45/banking/login.php",
+            "expected": "malicious",
+            "category": "credential_harvesting",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          }
+        ]
+      },
+      "url-model-v2.0.0": {
+        "fp": 1,
+        "fn": 1,
+        "cases": [
+          {
+            "name": "UiPath Root",
+            "url": "https://uipath.com/",
+            "expected": "legitimate",
+            "category": "tech_vendor",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "UiPath Account Root",
+            "url": "https://account.uipath.com/",
+            "expected": "legitimate",
+            "category": "auth_oauth",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "UiPath OIDC Login",
+            "url": "https://account.uipath.com/u/login?state=hKFo2SBx&protocol=oauth2&response_type=code&scope=openid%20profile%20email",
+            "expected": "legitimate",
+            "category": "auth_oauth",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Amazon India Cart",
+            "url": "https://www.amazon.in/gp/cart/view.html",
+            "expected": "legitimate",
+            "category": "ecommerce",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Amazon Jobs",
+            "url": "https://www.amazon.jobs/en/",
+            "expected": "legitimate",
+            "category": "ecommerce",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Paytm OAuth",
+            "url": "https://accounts.paytm.com/oauth2/authorize?client_id=web&response_type=code",
+            "expected": "legitimate",
+            "category": "payment",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Razorpay Signin",
+            "url": "https://dashboard.razorpay.com/signin",
+            "expected": "legitimate",
+            "category": "payment",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "IRCTC Portal",
+            "url": "https://www.irctc.co.in/nget/train-search",
+            "expected": "legitimate",
+            "category": "government",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Indian Railways",
+            "url": "https://www.indianrail.gov.in/enquiry/StaticPages/StaticEnquiry.jsp",
+            "expected": "legitimate",
+            "category": "government",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "India Post",
+            "url": "https://www.indiapost.gov.in/vas/Pages/IndiaPostHome.aspx",
+            "expected": "legitimate",
+            "category": "government",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Mozilla Support",
+            "url": "https://support.mozilla.org/en-US/kb/recover-lost-or-forgotten-password",
+            "expected": "legitimate",
+            "category": "support",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "MIT OCW",
+            "url": "https://ocw.mit.edu/courses/",
+            "expected": "legitimate",
+            "category": "education",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Microsoft Entra OAuth",
+            "url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=0000&response_type=code&redirect_uri=https%3A%2F%2Fportal.azure.com",
+            "expected": "legitimate",
+            "category": "auth_oauth",
+            "prob_threat": 0.0,
+            "pred": "legitimate"
+          },
+          {
+            "name": "SBI Impersonation (Malicious)",
+            "url": "http://sbi-reward-points-claim.xyz/update-kyc",
+            "expected": "malicious",
+            "category": "brand_impersonation",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "Amazon Lookalike (Malicious)",
+            "url": "https://amaz0n-security-verify.xyz/login",
+            "expected": "malicious",
+            "category": "brand_impersonation",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "UiPath Lookalike (Malicious)",
+            "url": "https://uipath-login.example/verify",
+            "expected": "malicious",
+            "category": "brand_impersonation",
+            "prob_threat": 0.3418,
+            "pred": "legitimate"
+          },
+          {
+            "name": "Subdomain Spoof OAuth (Malicious)",
+            "url": "https://accounts.google.com.verify-session.xyz/oauth",
+            "expected": "malicious",
+            "category": "credential_harvesting",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          },
+          {
+            "name": "Raw IP Banking Phish (Malicious)",
+            "url": "http://192.168.10.45/banking/login.php",
+            "expected": "malicious",
+            "category": "credential_harvesting",
+            "prob_threat": 1.0,
+            "pred": "malicious"
+          }
+        ]
+      }
+    },
+    "candidate_v3_shadow": {
+      "fp": 0,
+      "fn": 0,
+      "cases": [
+        {
+          "name": "UiPath Root",
+          "url": "https://uipath.com/",
+          "expected": "legitimate",
+          "category": "tech_vendor",
+          "prob_threat": 0.0024,
+          "pred": "legitimate"
+        },
+        {
+          "name": "UiPath Account Root",
+          "url": "https://account.uipath.com/",
+          "expected": "legitimate",
+          "category": "auth_oauth",
+          "prob_threat": 0.0384,
+          "pred": "legitimate"
+        },
+        {
+          "name": "UiPath OIDC Login",
+          "url": "https://account.uipath.com/u/login?state=hKFo2SBx&protocol=oauth2&response_type=code&scope=openid%20profile%20email",
+          "expected": "legitimate",
+          "category": "auth_oauth",
+          "prob_threat": 0.0014,
+          "pred": "legitimate"
+        },
+        {
+          "name": "Amazon India Cart",
+          "url": "https://www.amazon.in/gp/cart/view.html",
+          "expected": "legitimate",
+          "category": "ecommerce",
+          "prob_threat": 0.0573,
+          "pred": "legitimate"
+        },
+        {
+          "name": "Amazon Jobs",
+          "url": "https://www.amazon.jobs/en/",
+          "expected": "legitimate",
+          "category": "ecommerce",
+          "prob_threat": 0.0346,
+          "pred": "legitimate"
+        },
+        {
+          "name": "Paytm OAuth",
+          "url": "https://accounts.paytm.com/oauth2/authorize?client_id=web&response_type=code",
+          "expected": "legitimate",
+          "category": "payment",
+          "prob_threat": 0.0002,
+          "pred": "legitimate"
+        },
+        {
+          "name": "Razorpay Signin",
+          "url": "https://dashboard.razorpay.com/signin",
+          "expected": "legitimate",
+          "category": "payment",
+          "prob_threat": 0.1519,
+          "pred": "legitimate"
+        },
+        {
+          "name": "IRCTC Portal",
+          "url": "https://www.irctc.co.in/nget/train-search",
+          "expected": "legitimate",
+          "category": "government",
+          "prob_threat": 0.2486,
+          "pred": "legitimate"
+        },
+        {
+          "name": "Indian Railways",
+          "url": "https://www.indianrail.gov.in/enquiry/StaticPages/StaticEnquiry.jsp",
+          "expected": "legitimate",
+          "category": "government",
+          "prob_threat": 0.0359,
+          "pred": "legitimate"
+        },
+        {
+          "name": "India Post",
+          "url": "https://www.indiapost.gov.in/vas/Pages/IndiaPostHome.aspx",
+          "expected": "legitimate",
+          "category": "government",
+          "prob_threat": 0.0285,
+          "pred": "legitimate"
+        },
+        {
+          "name": "Mozilla Support",
+          "url": "https://support.mozilla.org/en-US/kb/recover-lost-or-forgotten-password",
+          "expected": "legitimate",
+          "category": "support",
+          "prob_threat": 0.2787,
+          "pred": "legitimate"
+        },
+        {
+          "name": "MIT OCW",
+          "url": "https://ocw.mit.edu/courses/",
+          "expected": "legitimate",
+          "category": "education",
+          "prob_threat": 0.001,
+          "pred": "legitimate"
+        },
+        {
+          "name": "Microsoft Entra OAuth",
+          "url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=0000&response_type=code&redirect_uri=https%3A%2F%2Fportal.azure.com",
+          "expected": "legitimate",
+          "category": "auth_oauth",
+          "prob_threat": 0.0088,
+          "pred": "legitimate"
+        },
+        {
+          "name": "SBI Impersonation (Malicious)",
+          "url": "http://sbi-reward-points-claim.xyz/update-kyc",
+          "expected": "malicious",
+          "category": "brand_impersonation",
+          "prob_threat": 1.0,
+          "pred": "malicious"
+        },
+        {
+          "name": "Amazon Lookalike (Malicious)",
+          "url": "https://amaz0n-security-verify.xyz/login",
+          "expected": "malicious",
+          "category": "brand_impersonation",
+          "prob_threat": 0.6958,
+          "pred": "malicious"
+        },
+        {
+          "name": "UiPath Lookalike (Malicious)",
+          "url": "https://uipath-login.example/verify",
+          "expected": "malicious",
+          "category": "brand_impersonation",
+          "prob_threat": 0.5266,
+          "pred": "malicious"
+        },
+        {
+          "name": "Subdomain Spoof OAuth (Malicious)",
+          "url": "https://accounts.google.com.verify-session.xyz/oauth",
+          "expected": "malicious",
+          "category": "credential_harvesting",
+          "prob_threat": 0.9996,
+          "pred": "malicious"
+        },
+        {
+          "name": "Raw IP Banking Phish (Malicious)",
+          "url": "http://192.168.10.45/banking/login.php",
+          "expected": "malicious",
+          "category": "credential_harvesting",
+          "prob_threat": 1.0,
+          "pred": "malicious"
+        }
+      ]
+    }
+  }
+}

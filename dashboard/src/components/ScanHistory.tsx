@@ -1,21 +1,46 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { ScanRecord } from "../lib/supabase";
 
 interface ScanHistoryProps {
   scans: ScanRecord[];
   onDeleteScan: (id: string) => Promise<void>;
   onSubmitFeedback: (scanId: string, type: "correct" | "false_positive" | "false_negative") => Promise<void>;
+  initialSelectedScanId?: string | null;
+  onClearInitialSelectedScan?: () => void;
+  initialRiskFilter?: string | null;
+  onClearInitialRiskFilter?: () => void;
+  onNavigateOverview?: () => void;
 }
 
 export const ScanHistory: React.FC<ScanHistoryProps> = ({
   scans,
   onDeleteScan,
   onSubmitFeedback,
+  initialSelectedScanId,
+  onClearInitialSelectedScan,
+  initialRiskFilter,
+  onClearInitialRiskFilter,
+  onNavigateOverview,
 }) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [riskFilter, setRiskFilter] = useState("all");
   const [selectedScan, setSelectedScan] = useState<ScanRecord | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialRiskFilter) return;
+    setRiskFilter(initialRiskFilter);
+    onClearInitialRiskFilter?.();
+  }, [initialRiskFilter, onClearInitialRiskFilter]);
+
+  useEffect(() => {
+    if (!initialSelectedScanId) return;
+    const match = scans.find((s) => s.id === initialSelectedScanId);
+    if (match) {
+      setSelectedScan(match);
+    }
+    onClearInitialSelectedScan?.();
+  }, [initialSelectedScanId, scans, onClearInitialSelectedScan]);
 
   const filtered = scans.filter((s) => {
     const matchesSearch =
@@ -45,6 +70,22 @@ export const ScanHistory: React.FC<ScanHistoryProps> = ({
 
   return (
     <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
+        {onNavigateOverview && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={onNavigateOverview}
+            aria-label="Back to Dashboard Overview"
+          >
+            ← Back to Overview
+          </button>
+        )}
+        <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
+          Showing {filtered.length} of {scans.length} recorded scans
+        </span>
+      </div>
+
       <div className="filter-row">
         <input
           type="text"
@@ -133,13 +174,22 @@ export const ScanHistory: React.FC<ScanHistoryProps> = ({
               <button className="btn btn-ghost" onClick={() => setSelectedScan(null)}>✕</button>
             </div>
 
-            <div style={{ marginBottom: 12 }}>
-              <span className={`badge badge-${selectedScan.risk_level}`} style={{ marginRight: 8 }}>
+            <div style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+              <span className={`badge badge-${selectedScan.risk_level}`}>
                 {selectedScan.risk_level} ({selectedScan.risk_score}/100)
               </span>
               <span style={{ fontSize: 12, color: "#64748B" }}>
                 Method: {selectedScan.detection_method.toUpperCase()}
               </span>
+              <span style={{ fontSize: 12, color: "#64748B" }}>
+                Type: {selectedScan.scan_type.toUpperCase()}
+              </span>
+            </div>
+
+            <div style={{ fontSize: 11, color: "var(--text-dim)", marginBottom: 12, wordBreak: "break-all" }}>
+              <strong>Scan ID:</strong> {selectedScan.id} ·{" "}
+              <strong>Recorded:</strong>{" "}
+              {selectedScan.created_at ? new Date(selectedScan.created_at).toLocaleString() : "Timestamp unavailable"}
             </div>
 
             <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", padding: 12, borderRadius: 8, fontSize: 12, wordBreak: "break-all", marginBottom: 16 }}>

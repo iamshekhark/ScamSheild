@@ -63,7 +63,54 @@ const ScamAuth = {
   },
 
   isLocalFallback() {
-    return !this.supabaseUrl || this.supabaseUrl.includes("your-supabase-project");
+    return !this.supabaseUrl ||
+      this.supabaseUrl.includes("your-supabase-project") ||
+      this.supabaseUrl.includes("your-project") ||
+      !this.supabaseAnonKey ||
+      this.supabaseAnonKey === "your-anon-key";
+  },
+
+  async refreshSession(session) {
+    if (!session?.refresh_token || this.isLocalFallback()) return null;
+    try {
+      const res = await fetch(`${this.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": this.supabaseAnonKey
+        },
+        body: JSON.stringify({ refresh_token: session.refresh_token })
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data?.access_token) return null;
+      const normalized = {
+        ...data,
+        expires_at: data.expires_at || (data.expires_in ? Math.floor(Date.now() / 1000) + data.expires_in : undefined)
+      };
+      await ScamStorage.setSession(normalized);
+      return normalized;
+    } catch {
+      return null;
+    }
+  },
+
+  async getValidSession() {
+    const session = await ScamStorage.getSession();
+    if (!session?.access_token) return null;
+    if (this.isLocalFallback() || session.access_token.startsWith("local_token_")) {
+      return session;
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (session.expires_at && session.expires_at <= nowSec + 30) {
+      const refreshed = await this.refreshSession(session);
+      if (!refreshed) {
+        await ScamStorage.clearSession();
+        return null;
+      }
+      return refreshed;
+    }
+    return session;
   },
 
   async getAccounts() {
@@ -132,41 +179,19 @@ const ScamAuth = {
       }
 
       if (data.access_token) {
-        await ScamStorage.setSession(data);
+        const normalized = {
+          ...data,
+          expires_at: data.expires_at || (data.expires_in ? Math.floor(Date.now() / 1000) + data.expires_in : undefined)
+        };
+        await ScamStorage.setSession(normalized);
+        return normalized;
       }
       return data;
     } catch (err) {
       if (err.message && err.message.includes("Failed to fetch")) {
-        // Safe offline registration: save PBKDF2 hashed credentials locally
-        const record = await this.createPasswordRecord(password);
-        const accounts = await this.getAccounts();
-        const existing = accounts.find((a) => a.email === cleanEmail);
-        if (existing) {
-          const matches = await this.verifyPassword(password, existing);
-          if (!matches) {
-            throw new Error("An account already exists with this email with a different password.");
-          }
-        } else {
-          accounts.push({
-            email: cleanEmail,
-            password_hash: record.hash,
-            salt: record.salt,
-            iterations: record.iterations,
-            full_name: displayName || cleanEmail.split("@")[0]
-          });
-          await this.saveAccounts(accounts);
-        }
-
-        const session = {
-          access_token: "local_token_" + Date.now(),
-          user: {
-            id: "u_" + Math.random().toString(36).slice(2, 9),
-            email: cleanEmail,
-            user_metadata: { full_name: displayName || cleanEmail.split("@")[0] }
-          }
-        };
-        await ScamStorage.setSession(session);
-        return session;
+        let host = "Supabase Cloud";
+        try { host = new URL(this.supabaseUrl).hostname; } catch {}
+        throw new Error(`Unable to reach Supabase Cloud authentication (${host}). Check your internet/DNS connection and Supabase URL in Settings.`);
       }
       throw err;
     }
@@ -226,36 +251,29 @@ const ScamAuth = {
         throw new Error(data.error_description || data.msg || data.message || "Invalid email or password");
       }
 
-      await ScamStorage.setSession(data);
-      return data;
+      const normalized = {
+        ...data,
+        expires_at: data.expires_at || (data.expires_in ? Math.floor(Date.now() / 1000) + data.expires_in : undefined)
+      };
+      await ScamStorage.setSession(normalized);
+      return normalized;
     } catch (err) {
       if (err.message && err.message.includes("Failed to fetch")) {
-        // When remote Supabase is unreachable, verify against local PBKDF2 accounts before issuing session
-        const accounts = await this.getAccounts();
-        const account = accounts.find((a) => a.email === cleanEmail);
-        if (!account) {
-          throw new Error("Unable to connect to authentication server, and no local offline account matches this email.");
-        }
-        const isValid = await this.verifyPassword(password, account);
-        if (!isValid) {
-          throw new Error("Incorrect password. Please verify and try again.");
-        }
-        const session = {
-          access_token: "local_token_" + Date.now(),
-          user: {
-            id: "u_" + Math.random().toString(36).slice(2, 9),
-            email: cleanEmail,
-            user_metadata: { full_name: account.full_name || cleanEmail.split("@")[0] }
-          }
-        };
-        await ScamStorage.setSession(session);
-        return session;
+        let host = "Supabase Cloud";
+        try { host = new URL(this.supabaseUrl).hostname; } catch {}
+        throw new Error(`Unable to reach Supabase Cloud authentication (${host}). Check your internet/DNS connection and Supabase URL in Settings.`);
       }
       throw err;
     }
   },
 
-  async requestPasswordReset(email) {
+  generateSecureOtp() {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return ((buf[0] % 900000) + 100000).toString();
+  },
+
+  async requestPasswordReset(email, mailServiceUrl = "http://localhost:8787") {
     const cleanEmail = (email || "").toLowerCase().trim();
     if (!cleanEmail) throw new Error("Please enter your email address");
 
@@ -265,9 +283,37 @@ const ScamAuth = {
       if (!account) {
         throw new Error("No account found with this email. Please check the spelling or register.");
       }
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
+
+      // Attempt real email dispatch via local mail-service if available
+      if (typeof fetch === "function" && mailServiceUrl) {
+        try {
+          const mailRes = await fetch(`${mailServiceUrl.replace(/\/$/, "")}/verification/request`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: cleanEmail, purpose: "password_reset" })
+          });
+          const mailData = await mailRes.json().catch(() => ({}));
+          if (mailRes.ok && mailData.success) {
+            await ScamStorage.set({
+              ["reset_" + cleanEmail]: { viaMailService: true, expires: Date.now() + 5 * 60000 }
+            });
+            return {
+              emailDispatched: true,
+              message: mailData.message || "A 6-digit verification code has been dispatched to your email."
+            };
+          }
+          if (mailRes.status === 429 || mailRes.status === 400) {
+            throw new Error(mailData.error || "Failed to dispatch password reset code.");
+          }
+        } catch (netErr) {
+          if (netErr && /wait|valid email/i.test(netErr.message)) throw netErr;
+          // Fall through to offline CSPRNG challenge when mail-service is unreachable
+        }
+      }
+
+      const code = this.generateSecureOtp();
       await ScamStorage.set({ ["reset_" + cleanEmail]: { code, expires: Date.now() + 15 * 60000 } });
-      return { code, message: "Verification code generated for password reset." };
+      return { code, emailDispatched: false, message: "Verification code generated for password reset." };
     }
 
     try {
@@ -286,15 +332,15 @@ const ScamAuth = {
       return data;
     } catch (err) {
       if (err.message && err.message.includes("Failed to fetch")) {
-        const code = Math.floor(100000 + Math.random() * 900000).toString();
+        const code = this.generateSecureOtp();
         await ScamStorage.set({ ["reset_" + cleanEmail]: { code, expires: Date.now() + 15 * 60000 } });
-        return { code, message: "Verification code generated for password reset." };
+        return { code, emailDispatched: false, message: "Verification code generated for password reset." };
       }
       throw err;
     }
   },
 
-  async resetPassword(email, newPassword, code) {
+  async resetPassword(email, newPassword, code, mailServiceUrl = "http://localhost:8787") {
     const cleanEmail = (email || "").toLowerCase().trim();
     if (!cleanEmail) throw new Error("Please enter your email address");
     if (!newPassword || newPassword.length < 6) throw new Error("New password must be at least 6 characters");
@@ -303,6 +349,36 @@ const ScamAuth = {
       const accounts = await this.getAccounts();
       const account = accounts.find((a) => a.email === cleanEmail);
       if (!account) throw new Error("Account not found");
+
+      const resetKey = "reset_" + cleanEmail;
+      const storedObj = await ScamStorage.get(resetKey);
+      const resetRecord = storedObj ? storedObj[resetKey] : null;
+
+      if (code !== undefined && code !== null && String(code).trim() !== "") {
+        const cleanCode = String(code).trim();
+        if (resetRecord?.viaMailService) {
+          const verifyRes = await fetch(`${mailServiceUrl.replace(/\/$/, "")}/verification/verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: cleanEmail, code: cleanCode, purpose: "password_reset" })
+          });
+          const verifyData = await verifyRes.json().catch(() => ({}));
+          if (!verifyRes.ok || !verifyData.verified) {
+            throw new Error(verifyData.error || "Invalid or expired verification code.");
+          }
+        } else if (resetRecord) {
+          if (Date.now() > resetRecord.expires) {
+            await ScamStorage.remove(resetKey);
+            throw new Error("Verification code has expired. Please request a new code.");
+          }
+          if (resetRecord.code !== cleanCode) {
+            throw new Error("Incorrect verification code. Please check and try again.");
+          }
+        } else {
+          throw new Error("No active password reset request found. Please request a code first.");
+        }
+        await ScamStorage.remove(resetKey);
+      }
 
       const record = await this.createPasswordRecord(newPassword);
       account.password_hash = record.hash;

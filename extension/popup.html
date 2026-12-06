@@ -60,15 +60,22 @@
       <div id="sub-page" class="sub-pane active">
         <div class="card card-hero">
           <div class="hero-label-row">
-            <span class="section-label">ACTIVE BROWSER TAB</span>
-            <span class="live-pulse-dot" title="Active Inspection Ready"></span>
+            <span class="section-label">AUTOMATIC PROTECTION: <strong id="auto-protect-status">ON</strong></span>
+            <label class="text-xs" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="toggle-auto-protect" checked aria-label="Toggle automatic website protection" />
+              <span id="auto-scan-status" class="text-muted">Active</span>
+            </label>
           </div>
           <div class="current-url-box" id="current-page-url">Reading active tab…</div>
+          <div id="scan-state-banner" class="scan-state-banner hidden" role="status" aria-live="polite">
+            <span id="scan-state-text">Checking page safety…</span>
+            <button id="btn-retry-scan" type="button" class="btn-retry hidden">Retry</button>
+          </div>
           <button id="btn-scan-current" class="btn btn-primary btn-hero">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             </svg>
-            <span>Scan Current Page</span>
+            <span>Rescan Current Page</span>
           </button>
         </div>
       </div>
@@ -85,6 +92,7 @@
           <button class="sub-tab-btn" data-sub="sub-text" role="tab" aria-selected="false">Message / SMS</button>
           <button class="sub-tab-btn" data-sub="sub-email" role="tab" aria-selected="false">Email</button>
           <button class="sub-tab-btn" data-sub="sub-payment" role="tab" aria-selected="false">💳 Pay / UPI</button>
+          <button class="sub-tab-btn" data-sub="sub-ocr" role="tab" aria-selected="false">📷 Image / OCR</button>
         </div>
 
         <!-- Sub: Custom URL -->
@@ -92,15 +100,6 @@
           <div class="card sub-card">
             <label for="input-url" class="section-label">Paste Suspicious Web Link</label>
             <input type="text" id="input-url" class="field" placeholder="https://paytrn-security.xyz/login" />
-            
-            <details class="sample-disclosure">
-              <summary class="sample-toggle">🧪 Try a sample...</summary>
-              <div class="sample-chips">
-                <button type="button" class="chip chip-danger" data-sample-url="http://paytrn-security.xyz/login">Look-alike</button>
-                <button type="button" class="chip chip-danger" data-sample-url="http://192.168.1.50/verify">Raw IP</button>
-                <button type="button" class="chip chip-safe" data-sample-url="https://www.google.com">Safe Site</button>
-              </div>
-            </details>
 
             <button id="btn-scan-url" class="btn btn-primary mt-3">Analyze Link</button>
           </div>
@@ -111,14 +110,6 @@
           <div class="card sub-card">
             <label for="input-text" class="section-label">Paste SMS, Extortion, or Message</label>
             <textarea id="input-text" class="field field-area" placeholder="Your account will be blocked today. Share your OTP immediately."></textarea>
-            
-            <details class="sample-disclosure">
-              <summary class="sample-toggle">🧪 Try a sample...</summary>
-              <div class="sample-chips">
-                <button type="button" class="chip chip-danger" data-sample-text="URGENT: Your bank account will be suspended today. Share your OTP immediately at http://192.168.1.50/verify to restore access.">Scam OTP</button>
-                <button type="button" class="chip chip-safe" data-sample-text="Hey, let's meet at 5 PM for coffee.">Safe Text</button>
-              </div>
-            </details>
 
             <button id="btn-scan-text" class="btn btn-primary mt-3">Analyze Message</button>
           </div>
@@ -136,15 +127,6 @@
             <label for="input-email-body" class="section-label mt-2">Email Body / Links</label>
             <textarea id="input-email-body" class="field field-area" style="height: 60px;" placeholder="Paste email content or extortion message here…"></textarea>
 
-            <details class="sample-disclosure">
-              <summary class="sample-toggle">🧪 Try a sample...</summary>
-              <div class="sample-chips">
-                <button type="button" class="chip chip-danger" data-sample-email="paytm">Paytm Spoof</button>
-                <button type="button" class="chip chip-danger" data-sample-email="invoice">Invoice Fraud</button>
-                <button type="button" class="chip chip-safe" data-sample-email="safe">Safe Email</button>
-              </div>
-            </details>
-
             <button id="btn-scan-email" class="btn btn-primary mt-3">Analyze Email Threat</button>
           </div>
         </div>
@@ -155,16 +137,48 @@
             <label for="input-payment" class="section-label">UPI ID, QR URI, or Payment Instruction</label>
             <input type="text" id="input-payment" class="field" placeholder="e.g. upi://pay?pa=... or refund-sbi@ybl" />
 
-            <details class="sample-disclosure">
-              <summary class="sample-toggle">🧪 Try a sample...</summary>
-              <div class="sample-chips">
-                <button type="button" class="chip chip-danger" data-sample-pay="vpa">Fake Support UPI</button>
-                <button type="button" class="chip chip-danger" data-sample-pay="qr">PIN Collect Scam</button>
-                <button type="button" class="chip chip-safe" data-sample-pay="safe">Legit Merchant</button>
-              </div>
-            </details>
-
             <button id="btn-scan-payment" class="btn btn-primary mt-3">💳 Verify Payment Risk</button>
+          </div>
+        </div>
+
+        <!-- Sub: OCR & Image Inspection -->
+        <div id="sub-ocr" class="sub-pane">
+          <div class="card sub-card">
+            <label class="section-label">Upload Screenshot, Poster or QR Image</label>
+            <div class="ocr-dropzone" id="ocr-dropzone" role="button" tabindex="0" aria-label="Drop image or click to browse">
+              <div class="dropzone-inner">
+                <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+                  <circle cx="9" cy="9" r="2"/>
+                  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                </svg>
+                <div class="dropzone-labels">
+                  <p class="dropzone-text">Drop image here or <span class="dropzone-link">click to browse</span></p>
+                  <p class="dropzone-hint">PNG · JPEG · WebP · GIF · BMP &nbsp;|&nbsp; Max 12 MB &nbsp;|&nbsp; Ctrl+V to paste</p>
+                </div>
+              </div>
+              <input type="file" id="input-ocr-file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" class="file-input-hidden" aria-label="Upload image for OCR scan" />
+            </div>
+
+            <!-- OCR progress bar -->
+            <div id="ocr-progress-wrap" class="ocr-progress-wrap hidden">
+              <div class="ocr-progress-bar" id="ocr-progress-bar"></div>
+              <span id="ocr-progress-label" class="ocr-progress-label">Initialising OCR engine…</span>
+            </div>
+
+            <div id="ocr-preview-wrap" class="ocr-preview-wrap hidden">
+              <img id="ocr-preview-img" class="ocr-preview-thumb" alt="Preview" />
+              <div class="ocr-preview-meta">
+                <span id="ocr-file-name" class="text-xs text-muted truncate">screenshot.png</span>
+                <span id="ocr-status" class="text-xs ocr-status-text">Ready to scan</span>
+              </div>
+              <button id="btn-ocr-clear" class="ocr-clear-btn" title="Remove image">✕</button>
+            </div>
+
+            <label for="ocr-extracted-text" class="section-label mt-2">Extracted Typography / QR URI</label>
+            <textarea id="ocr-extracted-text" class="field field-textarea" rows="3" placeholder="OCR text and decoded QR URI will appear here…"></textarea>
+
+            <button id="btn-scan-ocr" class="btn btn-primary mt-3">📷 Run Local OCR & Scan</button>
           </div>
         </div>
       </div>
@@ -177,6 +191,7 @@
               <div class="result-meta-row">
                 <span class="result-type-tag" id="res-type">URL Scan</span>
                 <span class="method-tag" id="res-method">Rules</span>
+                <span class="method-tag" id="res-confidence">Confidence: N/A</span>
               </div>
               <div class="result-score-wrap">
                 <span class="score-number" id="res-score">0</span>
@@ -194,16 +209,16 @@
           <div class="explanation-box" id="res-explanation">No suspicious patterns detected.</div>
 
           <!-- Evidence List -->
-          <div class="section-block">
-            <p class="section-heading">Detected Risk Indicators</p>
+          <details class="section-block evidence-disclosure" id="evidence-disclosure" open>
+            <summary class="section-heading disclosure-summary">Detected Risk Indicators</summary>
             <ul class="evidence-list" id="res-evidence"></ul>
-          </div>
+          </details>
 
           <!-- Recommendations -->
-          <div class="section-block">
-            <p class="section-heading">Defensive Recommendations</p>
+          <details class="section-block evidence-disclosure" id="recs-disclosure" open>
+            <summary class="section-heading disclosure-summary">Defensive Recommendations</summary>
             <ul class="recommendation-list" id="res-recs"></ul>
-          </div>
+          </details>
 
           <!-- Feedback block -->
           <div class="feedback-block" id="feedback-block">
@@ -276,6 +291,11 @@
             <label for="forgot-email" class="label-xs">Registered Email Address</label>
             <input type="email" id="forgot-email" class="field field-sm" placeholder="you@example.com" />
           </div>
+          <button type="button" id="btn-send-reset-code" class="btn btn-ghost mb-2">Send Verification Code</button>
+          <div class="mb-2">
+            <label for="forgot-code" class="label-xs">6-Digit Verification Code</label>
+            <input type="text" id="forgot-code" class="field field-sm" maxlength="6" placeholder="123456" />
+          </div>
           <div class="mb-2">
             <label for="forgot-new-password" class="label-xs">New Password (min 6 characters)</label>
             <input type="password" id="forgot-new-password" class="field field-sm" placeholder="••••••••" />
@@ -308,27 +328,44 @@
           <button id="btn-logout" class="btn btn-ghost mt-2">Sign Out</button>
         </div>
       </div>
+
+      <!-- Opt-in Website Sync & Device Pairing -->
+      <div id="sync-pairing-card" class="card mt-2">
+        <div class="flex-between mb-2">
+          <span class="section-label">WEBSITE ACTIVITY SYNC (OPT-IN)</span>
+          <span id="sync-status-pill" class="ml-status-badge badge-muted">Not Paired</span>
+        </div>
+        <p id="sync-status-detail" class="text-xs text-muted mb-2">
+          Opt-in only. Pair with a short-lived code from your ScamShield dashboard to sync visited domains & risk telemetry.
+        </p>
+        <div id="sync-pair-form">
+          <label for="input-pairing-code" class="label-xs">Dashboard Pairing Code</label>
+          <div class="pair-input-row">
+            <input type="text" id="input-pairing-code" class="field field-sm" placeholder="ABCD-1234" maxlength="16" />
+            <button type="button" id="btn-pair-device" class="btn btn-primary btn-sm-inline">Pair</button>
+          </div>
+          <p id="pair-feedback" class="text-xs hidden mt-1"></p>
+        </div>
+        <div id="sync-controls-wrap" class="hidden mt-2">
+          <div class="sync-meta-row text-xs text-muted mb-2">
+            <span id="sync-pending-count">0 pending</span>
+            <span>•</span>
+            <span id="sync-last-time">Never synced</span>
+          </div>
+          <div class="pair-input-row">
+            <button type="button" id="btn-toggle-sync-pause" class="btn btn-ghost btn-sm-inline">Pause Sync</button>
+            <button type="button" id="btn-flush-sync" class="btn btn-primary btn-sm-inline">Sync Now</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- ==================== TAB 4: SETTINGS ==================== -->
     <div id="tab-settings" class="tab-pane" role="tabpanel">
       <div class="card space-y-3">
-        <div>
-          <label for="setting-engine" class="section-label">Detection Engine</label>
-          <select id="setting-engine" class="field field-sm">
-            <option value="offline">⚡ Local Engine (Zero Network Latency)</option>
-            <option value="server">🌐 Cloud Server (Supabase + Hybrid AI)</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="setting-supabase-url" class="section-label">Supabase API Base URL</label>
-          <input type="text" id="setting-supabase-url" class="field field-sm" placeholder="https://your-project.supabase.co" />
-        </div>
-
-        <div>
-          <label for="setting-dashboard-url" class="section-label">Web Dashboard URL</label>
-          <input type="text" id="setting-dashboard-url" class="field field-sm" placeholder="http://localhost:5173" />
+        <div class="setting-check">
+          <input type="checkbox" id="setting-auto-protect" checked />
+          <label for="setting-auto-protect" class="text-xs">Automatic real-time website protection (background scan on navigation)</label>
         </div>
 
         <div class="setting-check">
@@ -339,6 +376,49 @@
         <div class="setting-check">
           <input type="checkbox" id="setting-save-history" checked />
           <label for="setting-save-history" class="text-xs">Save authenticated scans to database</label>
+        </div>
+
+        <div class="setting-ml-status-block">
+          <div class="ml-status-header-row">
+            <span class="section-label">OFFLINE ML ENGINE RUNTIME</span>
+            <span id="ml-engine-indicator" class="ml-pill ml-pill-offline">100% Offline</span>
+          </div>
+
+          <div class="ml-models-grid" id="ml-models-grid">
+            <div class="ml-model-row" id="ml-row-url">
+              <div class="ml-model-meta">
+                <span class="ml-model-title">URL Classifier</span>
+                <span class="ml-model-version" id="ml-ver-url">v2.0.0</span>
+              </div>
+              <span class="ml-status-badge badge-pending" id="ml-badge-url">Loading…</span>
+            </div>
+
+            <div class="ml-model-row" id="ml-row-text">
+              <div class="ml-model-meta">
+                <span class="ml-model-title">Email / Text Classifier</span>
+                <span class="ml-model-version" id="ml-ver-text">v2.0.0</span>
+              </div>
+              <span class="ml-status-badge badge-pending" id="ml-badge-text">Loading…</span>
+            </div>
+
+            <div class="ml-model-row" id="ml-row-payment">
+              <div class="ml-model-meta">
+                <span class="ml-model-title">UPI / Payment Classifier</span>
+                <span class="ml-model-version" id="ml-ver-payment">v2.0.0</span>
+              </div>
+              <span class="ml-status-badge badge-pending" id="ml-badge-payment">Loading…</span>
+            </div>
+          </div>
+
+          <div class="ml-runtime-meta mt-1">
+            <div class="text-xs text-muted" id="ml-mode-summary">Mode: Production Guard (Rules Primary)</div>
+            <div class="text-xs text-dim" id="ml-last-load">Last Checked: Just now</div>
+          </div>
+
+          <div class="setting-check mt-1">
+            <input type="checkbox" id="setting-experimental-ml" />
+            <label for="setting-experimental-ml" class="text-xs">Enable Experimental ML Risk Scoring (Analyst Mode)</label>
+          </div>
         </div>
 
         <button id="btn-save-settings" class="btn btn-primary mt-2">Save Preferences</button>
@@ -353,15 +433,23 @@
 
     <!-- Footer -->
     <footer class="footer">
-      <a id="link-dashboard-footer" href="http://localhost:5173" target="_blank" class="link-btn">Command Center ↗</a>
-      <button id="btn-clear" class="link-btn">Clear Screen</button>
+      <div class="footer-links">
+        <a id="link-dashboard-footer" href="http://localhost:5173" target="_blank" class="link-btn">Dashboard ↗</a>
+        <a id="link-activity-footer" href="http://localhost:5173?tab=activity" target="_blank" class="link-btn">Activity</a>
+        <a id="link-connect-footer" href="http://localhost:5173?tab=connect" target="_blank" class="link-btn">Pair</a>
+      </div>
+      <button id="btn-clear" class="link-btn">Clear</button>
     </footer>
   </div>
 
   <script src="storage.js"></script>
+  <script src="ml_inference.js"></script>
   <script src="rules.js"></script>
   <script src="auth.js"></script>
   <script src="api.js"></script>
+  <script src="ocr/jsQR.js"></script>
+  <script src="ocr/tesseract.min.js"></script>
+  <script src="ocr/ocr_engine.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

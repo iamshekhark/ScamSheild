@@ -11,6 +11,8 @@ import { decryptToken } from "../_shared/crypto.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const MAIL_SERVICE_URL = Deno.env.get("MAIL_SERVICE_URL") || "";
+const MAIL_SERVICE_API_KEY = Deno.env.get("MAIL_SERVICE_API_KEY") || "";
 
 serve(async (req) => {
   const corsRes = handleCors(req);
@@ -76,6 +78,22 @@ serve(async (req) => {
         }
       } catch (revokeErr) {
         console.warn("[disconnect-email-account] Upstream revocation call:", revokeErr);
+      }
+    }
+
+    // 3b. Purge cached worker tokens in mail-service if configured
+    if (MAIL_SERVICE_URL && MAIL_SERVICE_API_KEY) {
+      try {
+        await fetch(`${MAIL_SERVICE_URL.replace(/\/$/, "")}/oauth/disconnect`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-API-Key": MAIL_SERVICE_API_KEY
+          },
+          body: JSON.stringify({ email: account.email_address })
+        });
+      } catch (workerErr) {
+        console.warn("[disconnect-email-account] Worker purge call:", workerErr);
       }
     }
 

@@ -12,6 +12,19 @@ This file tracks all identified defects, architectural concerns, and security fi
 
 ## Resolved Issues & Audit Remediations
 
+### [ML-01] Hybrid Machine Learning Pipeline & Offline Browser Inference Integration
+* **Severity:** High / Architectural Enhancement
+* **Status:** Resolved & Verified
+* **Trigger:** Implementation of hybrid ML pipeline (Character n-gram TF-IDF + Logistic Regression) with offline browser inference in Manifest V3.
+* **Resolution:**
+  1. Built reproducible dataset preparation pipeline (`ml/training/prepare_datasets.py`) supporting JSON/CSV, strict deduplication, and group-aware train/test splitting (by registrable domain for URLs and template family for text/payments) to guarantee zero data leakage.
+  2. Implemented CPU-compatible model training pipeline (`ml/training/train.py`) with reproducible seeds, class weighting, comprehensive confusion matrix / precision / recall evaluation, and export of Python artifacts (`.joblib`) and compact JSON artifacts (`.json`) for browser inference.
+  3. Implemented pure JavaScript offline inference engine (`extension/ml_inference.js`) executing character n-gram extraction (`char_wb`), TF-IDF weighting, L2 normalization, linear dot-product, Softmax probabilities, and top-contributing n-gram explainability.
+  4. Verified Python vs. JavaScript mathematical parity (`ml/training/verify_parity.py`) with maximum divergence $\le 0.00005$ across all test cases.
+  5. Enforced Production Activation Gate: Models requiring $\ge 1,000$ reviewed samples/class remain locked in audit/shadow mode (`disabled_insufficient_sample_size`), preventing premature activation.
+  6. Enforced Severity Floor Invariant in `extension/rules.js`: ML predictions can NEVER downgrade an existing `HIGH` or `CRITICAL` deterministic rule finding.
+  7. Added 14 automated tests across dataset validation, browser inference, and hybrid integration. All 120 tests pass. Dashboard production build verified.
+
 ### [UI-01] UI/UX Polish, Accessibility, Responsive Tables & Truthful Empty States
 * **Severity:** Medium / User Experience & Accessibility
 * **Status:** Resolved & Merged
@@ -108,3 +121,38 @@ This file tracks all identified defects, architectural concerns, and security fi
   - `scam_indicators`: User B cannot read User A's scan indicators, and User B cannot insert an indicator referencing User A's `scan_id` (denied by parent scan ownership check).
   - `payment_scan_results`: User B cannot read User A's payment scans.
   - Zero-Access Tables: Authenticated clients receive 0 rows from `connected_mailbox_tokens`, `oauth_pending_transactions`, `email_verification_challenges`, and `payment_provider_events` (`USING (false)` policy enforced).
+
+
+---
+
+## Issue 13: Hybrid Threat Classification Label Mapping Mismatch
+- **Status:** RESOLVED
+- **Root Cause:** In `extension/rules.js`, the ML threat decision logic used a single hardcoded set `Set(["phishing", "malicious", "scam", "fraudulent payment request", "suspicious"])`. This caused:
+  1. Payment models predicting `fraudulent` (the actual trained class label) were evaluated against `"fraudulent payment request"` and accidentally treated as legitimate.
+  2. Text/Email models predicting `spam` were completely omitted from the threat set and treated as non-threats (`SAFE`).
+- **Impact:** Critical payment fraud and spam threats failed to trigger hybrid risk scoring.
+- **Resolution:** Implemented explicit task-specific threat mapping `TASK_THREAT_CONFIG` in `extension/rules.js` for `url`, `text_email`, and `payment` tasks with appropriate severity and score ceilings. Preserved the HIGH/CRITICAL deterministic rule severity floor.
+
+---
+
+## Issue 14: Model Loading Gaps Across Separate Service-Worker and Popup Contexts
+- **Status:** RESOLVED
+- **Root Cause:** `extension/background.js` preloaded only `url` and `text_email` models, completely omitting the `payment` model. Furthermore, `extension/popup.js` displayed static text declaring ML active even when model loads failed.
+- **Impact:** Payment inference was impossible in the background service worker, and the UI displayed misleading status messages.
+- **Resolution:** Added all three models (`url`, `text_email`, and `payment`) to `background.js` preloading via `chrome.runtime.getURL`. Added model status tracking (`getModelStatus`, `getAllModelStatuses`) to `extension/ml_inference.js` with semantic version validation. Replaced static text in `popup.html` / `popup.js` with an active runtime status grid showing individual model load status, versions, offline availability, and last sync timestamp.
+
+---
+
+## Issue 15: Public Suffix List Domain Grouping & Multi-Part ccTLD Data Leakage
+- **Status:** RESOLVED
+- **Root Cause:** Simplistic domain grouping (`parts[-2:]`) collapsed multi-part ccTLDs (`example.co.uk`, `subdomain.example.co.in`, `example.com.au`) into generic suffixes (`co.uk`, `co.in`, `com.au`), causing cross-domain training and test leakage.
+- **Impact:** Violates zero-leakage requirements when training and evaluating URL phishing models.
+- **Resolution:** Implemented RFC 6265 Public Suffix List-aware domain extraction in `ml/training/prepare_datasets.py` handling ccTLDs (`.co.uk`, `.com.au`, `.co.in`), IPv4/IPv6 literals, and documented single-label fallbacks. Verified with dedicated test cases.
+
+---
+
+## Issue 16: Hardcoded Production Gate Bypass & Report Inconsistencies
+- **Status:** RESOLVED
+- **Root Cause:** `evaluate_production_gate` in `ml/training/train.py` was hardcoded to `passed = False`. Additionally, dataset manifests, model manifests, evaluation reports, and `MODEL_CARD.md` were generated out of step, creating conflicting metrics.
+- **Impact:** Inability to audit candidate models against concrete thresholds, and documentation discrepancies.
+- **Resolution:** Built a multifaceted dynamic production gate checking 8 criteria: human-reviewed sample counts ($\ge 1,000$), macro F1 ($\ge 0.90$), macro precision ($\ge 0.90$), false positive rate ($\le 0.01$), accuracy ($\ge 0.90$), zero-leakage split verification, review queue clearance, and security sign-off. Automated synchronized regeneration of `model_manifest.json`, `dataset_manifest.json`, `ml/reports/`, and `ml/MODEL_CARD.md`.

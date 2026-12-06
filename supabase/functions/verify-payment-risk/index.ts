@@ -212,6 +212,46 @@ function evaluatePaymentRules(content: string, inputType: string): {
       });
       ruleScore += 90;
     }
+
+    // Banking / KYC account-block phishing detection
+    if (/(?:account\s+(?:will\s+be|is)\s+(?:blocked|suspended|deactivated|at\s+risk))|(?:incomplete\s+kyc|verify\s+kyc|update\s+kyc|kyc\s+(?:expired|verification|update))/i.test(lower)) {
+      evidence.push({
+        evidence_type: "KYC_ACCOUNT_BLOCK_PHISHING",
+        description: "Uses KYC expiration or account-blocking urgency to coerce credential or payment verification.",
+        source: "rules_engine",
+        confidence: 0.95
+      });
+      ruleScore += 55;
+    }
+
+    // Inspect embedded URLs inside message/screenshot OCR text
+    const embeddedUrls = text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+    for (const rawUrl of embeddedUrls) {
+      try {
+        const parsed = new URL(rawUrl);
+        const host = parsed.hostname.toLowerCase();
+        if (!paymentDomain) paymentDomain = host;
+        for (const b of PAYMENT_BRANDS) {
+          const isOfficial =
+            host === `${b}.com` || host.endsWith(`.${b}.com`) ||
+            host === `${b}.in` || host.endsWith(`.${b}.in`) ||
+            host === `${b}.co.in` || host.endsWith(`.${b}.co.in`) ||
+            host === `onlinesbi.${b}` || host.endsWith(`.${b}`);
+          if (host.includes(b) && !isOfficial) {
+            evidence.push({
+              evidence_type: "BRAND_LOOKALIKE_DOMAIN",
+              description: `Embedded link [${host}] impersonates official ${b.toUpperCase()} domain`,
+              source: "rules_engine",
+              confidence: 0.96
+            });
+            ruleScore += 65;
+            break;
+          }
+        }
+      } catch {
+        // ignore malformed embedded URL
+      }
+    }
   }
 
   // Screenshot unverified status disclaimer

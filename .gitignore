@@ -17,12 +17,20 @@ dist/
 .next/
 **/.next/
 
-# Logs and runtime files
+# Logs, cache, and token files
 *.log
 npm-debug.log*
 .token_cache.json
 **/.token_cache.json
+*.token_cache
+**/*.token_cache
+*.token_cache.json
+**/*.token_cache.json
 mail-service/.token_cache.json
+
+# Local backup directories
+backup/
+**/backup/
 
 # OS artifacts
 .DS_Store

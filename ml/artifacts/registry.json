@@ -261,6 +261,129 @@
         }
       },
       "latest_candidate_version": "message-model-v1.0.0"
+    },
+    "website_content": {
+      "active_version": null,
+      "previous_version": null,
+      "versions": {
+        "website-content-model-v1.0.0": {
+          "model_version": "website-content-model-v1.0.0",
+          "task": "website_content",
+          "model_type": "Hybrid_TFIDF_Structured_LR",
+          "artifact_path": "artifacts/website_model_website-content-model-v1.0.0.joblib",
+          "artifact_sha256": "faa3a6579059ed6d89307508663fc296ba18068689ff66b13945d02443fec5f7",
+          "artifact_size_bytes": 10742,
+          "dataset_version": "5.0.0-alpha",
+          "preprocessing_version": "website-prep-v1.0.0",
+          "training_config": {
+            "seed": 42,
+            "train": 20,
+            "val": 6,
+            "test": 6
+          },
+          "metrics": {
+            "accuracy": 0.8333,
+            "macro_f1": 0.8222,
+            "val_fpr": 0.0
+          },
+          "calibration": {
+            "method": "none",
+            "temperature": 1.0,
+            "uncertainty_threshold": 0.55,
+            "calibrated": false
+          },
+          "dependencies": {
+            "python_version": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+            "python_version_tuple": [
+              3,
+              14,
+              6
+            ],
+            "sklearn_version": "1.9.1",
+            "joblib_version": "1.6.0"
+          },
+          "trained_at": "2026-11-26T10:20:46.652175+00:00",
+          "production_active": false
+        },
+        "website-content-model-v1.1.0": {
+          "model_version": "website-content-model-v1.1.0",
+          "task": "website_content",
+          "model_type": "Structured_RandomForest",
+          "artifact_path": "artifacts/website_model_website-content-model-v1.1.0.joblib",
+          "artifact_sha256": "29d922b17bb0233eaf0abaa86701245ad7727750577d069da9ced7e46c67a39a",
+          "artifact_size_bytes": 126471,
+          "dataset_version": "5.1.0",
+          "preprocessing_version": "website-prep-v1.1.0",
+          "training_config": {
+            "seed": 42,
+            "train": 4270,
+            "val": 1829,
+            "test": 6099,
+            "tuned_threat_threshold": 0.65
+          },
+          "metrics": {
+            "accuracy": 0.9995,
+            "macro_f1": 0.9995,
+            "val_fpr_at_tuned_thr": 0.0
+          },
+          "calibration": {
+            "method": "isotonic",
+            "temperature": 1.0,
+            "uncertainty_threshold": 0.55,
+            "calibrated": true
+          },
+          "dependencies": {
+            "python_version": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+            "python_version_tuple": [
+              3,
+              14,
+              6
+            ],
+            "sklearn_version": "1.9.1",
+            "joblib_version": "1.6.0"
+          },
+          "trained_at": "2026-11-26T10:27:53.512730+00:00",
+          "production_active": false
+        },
+        "website-content-model-v1.2.0": {
+          "model_version": "website-content-model-v1.2.0",
+          "task": "website_content",
+          "model_type": "Hybrid_URL_Content_Structured_LR",
+          "artifact_path": "artifacts/website_model_website-content-model-v1.2.0.joblib",
+          "artifact_sha256": "16e7f4b91044e91b4d8b1ae9103c90a075bcc288f88c68d8bcd630c112d8d6dd",
+          "artifact_size_bytes": 196454,
+          "dataset_version": "5.1.0",
+          "preprocessing_version": "website-prep-v1.1.0",
+          "training_config": {
+            "seed": 42,
+            "tuned_threat_threshold": 0.5
+          },
+          "metrics": {
+            "accuracy": 0.9966,
+            "macro_f1": 0.6646,
+            "fpr": 0.001914
+          },
+          "calibration": {
+            "method": "isotonic",
+            "temperature": 1.0,
+            "uncertainty_threshold": 0.55,
+            "calibrated": true
+          },
+          "dependencies": {
+            "python_version": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+            "python_version_tuple": [
+              3,
+              14,
+              6
+            ],
+            "sklearn_version": "1.9.1",
+            "joblib_version": "1.6.0"
+          },
+          "trained_at": "2026-11-26T10:40:18.933722+00:00",
+          "production_active": false
+        }
+      },
+      "latest_candidate_version": "website-content-model-v1.2.0"
     }
   }
 }

@@ -156,11 +156,11 @@ function mergeLayeredResults(urlResult, textResult, domSignals, url) {
     combinedLevel = "CRITICAL";
   }
 
-  // Deterministic authority guard: only block when strong (HIGH/CRITICAL) deterministic indicators support CRITICAL >= 75
+  // Deterministic authority guard: only allow CRITICAL when strong (HIGH/CRITICAL) deterministic indicators support it
   const strongDeterministic = hasStrongDeterministicEvidence(indicators);
   if (combinedLevel === "CRITICAL" && !strongDeterministic) {
-    const hasAnyDeterministic = indicators.some((ind) => !String(ind.indicator_type || "").startsWith("ML_"));
-    combinedLevel = hasAnyDeterministic ? "MEDIUM" : combinedLevel;
+    combinedLevel = "MEDIUM";
+    combinedScore = Math.min(combinedScore, 55);
   }
   const shouldBlock = combinedLevel === "CRITICAL" && combinedScore >= 75 && strongDeterministic;
 
@@ -184,7 +184,7 @@ function mergeLayeredResults(urlResult, textResult, domSignals, url) {
 }
 
 async function runAutomaticScan(tabId, rawUrl, domSignals = null, options = {}) {
-  const { forceRescan = false } = options;
+  const { forceRescan = false, incognito = false, tabTitle = null } = options;
   if (!isInspectableUrl(rawUrl)) return null;
 
   const prefs = typeof ScamStorage !== "undefined" ? await ScamStorage.getPreferences() : { auto_protect: true };
@@ -313,8 +313,18 @@ async function runAutomaticScan(tabId, rawUrl, domSignals = null, options = {}) 
       if (typeof ScamStorage !== "undefined") {
         await ScamStorage.setTabScan(tabId, finalRecord);
         await ScamStorage.setCachedUrlScan(normalizedUrl, finalRecord, GUARD_CACHE_TTL_MS);
-        if (prefs.save_history !== false && (forceRescan || finalRecord.risk_score >= 25)) {
+        if (!incognito && prefs.save_history !== false && (forceRescan || finalRecord.risk_score >= 25)) {
           await ScamStorage.addLocalScan(finalRecord);
+        }
+        if (!incognito) {
+          void enqueueVisitIfEnabled({
+            url: rawUrl,
+            normalizedUrl,
+            hostname,
+            tabTitle: domSignals?.title || tabTitle,
+            record: finalRecord,
+            scanStatus: "completed"
+          });
         }
       }
 
@@ -368,6 +378,16 @@ async function runAutomaticScan(tabId, rawUrl, domSignals = null, options = {}) 
       updateTabBadge(tabId, "UNABLE_TO_VERIFY");
       if (typeof ScamStorage !== "undefined") {
         await ScamStorage.setTabScan(tabId, unableRecord);
+        if (!incognito) {
+          void enqueueVisitIfEnabled({
+            url: rawUrl,
+            normalizedUrl,
+            hostname,
+            tabTitle: domSignals?.title || tabTitle,
+            record: unableRecord,
+            scanStatus: "failed"
+          });
+        }
       }
       return unableRecord;
     } finally {
@@ -393,12 +413,153 @@ if (typeof chrome !== "undefined" && chrome.webNavigation) {
   });
 }
 
+let inFlightSyncFlush = false;
+
+function buildVisitEventPayload({ url, normalizedUrl, hostname, tabTitle, record, scanStatus, fullUrlSync = false }) {
+  const domain = String(record?.normalized_domain || hostname || "").toLowerCase().trim();
+  if (!domain) return null;
+
+  let safeUrl = null;
+  if (fullUrlSync && (normalizedUrl || url)) {
+    try {
+      const parsed = new URL(normalizedUrl || url);
+      safeUrl = `${parsed.origin}${parsed.pathname}`.slice(0, 500);
+    } catch {
+      safeUrl = null;
+    }
+  }
+
+  const indicators = Array.isArray(record?.indicators) ? record.indicators : [];
+  const detectionReasons = indicators.slice(0, 8).map((ind) => ({
+    code: String(ind?.code || ind?.id || "SIGNAL").slice(0, 64),
+    title: String(ind?.title || ind?.reason || ind?.category || "Risk indicator").slice(0, 140),
+    severity: String(ind?.severity || "LOW").toUpperCase()
+  }));
+
+  return {
+    event_id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+    domain,
+    normalized_url: safeUrl,
+    page_title: fullUrlSync && tabTitle ? String(tabTitle).slice(0, 140) : null,
+    visited_at: new Date().toISOString(),
+    risk_score: typeof record?.risk_score === "number" ? record.risk_score : null,
+    risk_category: String(record?.risk_level || "UNKNOWN").toUpperCase(),
+    detection_reasons: detectionReasons,
+    scan_status: scanStatus || (record?.status === "unable_to_verify" ? "failed" : "completed"),
+    engine_version: "8.3"
+  };
+}
+
+async function enqueueVisitIfEnabled({ url, normalizedUrl, hostname, tabTitle, record, scanStatus }) {
+  if (typeof ScamStorage === "undefined" || !ScamStorage.getSyncConfig) return null;
+  try {
+    const cfg = await ScamStorage.getSyncConfig();
+    if (!cfg?.sync_enabled || cfg?.paused || !cfg?.device_token) return null;
+
+    const payload = buildVisitEventPayload({
+      url,
+      normalizedUrl,
+      hostname,
+      tabTitle,
+      record,
+      scanStatus,
+      fullUrlSync: Boolean(cfg.full_url_sync)
+    });
+    if (!payload) return null;
+
+    await ScamStorage.enqueueVisitEvent(payload);
+    void flushPendingVisitQueue();
+    return payload;
+  } catch (err) {
+    console.warn("[ScamShield Sync] Enqueue failed:", err?.message || err);
+    return null;
+  }
+}
+
+async function flushPendingVisitQueue() {
+  if (inFlightSyncFlush) return { flushed: 0, skipped: true };
+  if (typeof ScamStorage === "undefined" || typeof ScamApi === "undefined") {
+    return { flushed: 0, skipped: true };
+  }
+
+  inFlightSyncFlush = true;
+  try {
+    const cfg = await ScamStorage.getSyncConfig();
+    if (!cfg?.sync_enabled || cfg?.paused || !cfg?.device_token) {
+      return { flushed: 0, skipped: true };
+    }
+
+    const queue = await ScamStorage.getPendingVisitQueue();
+    const now = Date.now();
+    const ready = queue.filter((item) => !item.next_retry_at || item.next_retry_at <= now).slice(0, 25);
+    if (!ready.length) return { flushed: 0, pending: queue.length };
+
+    try {
+      await ScamApi.syncVisitEvents({
+        events: ready.map(({ retry_count, next_retry_at, ...evt }) => evt),
+        deviceToken: cfg.device_token
+      });
+
+      const ids = ready.map((item) => item.event_id);
+      await ScamStorage.removePendingVisitEvents(ids);
+      await ScamStorage.setSyncConfig({
+        last_sync_at: new Date().toISOString(),
+        last_sync_error: null
+      });
+      return { flushed: ids.length, remaining: Math.max(0, queue.length - ids.length) };
+    } catch (syncErr) {
+      const status = syncErr?.status || 0;
+      if (status === 401 || status === 403) {
+        await ScamStorage.setSyncConfig({
+          device_token: null,
+          sync_enabled: false,
+          last_sync_error: "Device token revoked or unauthorized. Please re-pair."
+        });
+        return { flushed: 0, revoked: true, status };
+      }
+
+      const maxRetries = Math.max(...ready.map((item) => item.retry_count || 0));
+      const backoffMs = Math.min(15 * 60_000, 15_000 * Math.pow(2, maxRetries));
+      await ScamStorage.markQueueBackoff(ready.map((item) => item.event_id), backoffMs);
+      await ScamStorage.setSyncConfig({
+        last_sync_error: syncErr?.message || `Sync failed (HTTP ${status})`
+      });
+      return { flushed: 0, error: syncErr?.message, status };
+    }
+  } catch (err) {
+    return { flushed: 0, error: err?.message || "Flush failed" };
+  } finally {
+    inFlightSyncFlush = false;
+  }
+}
+
 if (typeof chrome !== "undefined" && chrome.tabs?.onUpdated) {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    const scanOptions = {
+      incognito: Boolean(tab?.incognito),
+      tabTitle: tab?.title || null
+    };
     if (changeInfo.url && isInspectableUrl(changeInfo.url)) {
-      runAutomaticScan(tabId, changeInfo.url, null);
+      runAutomaticScan(tabId, changeInfo.url, null, scanOptions);
     } else if (changeInfo.status === "complete" && tab?.url && isInspectableUrl(tab.url)) {
-      runAutomaticScan(tabId, tab.url, null);
+      runAutomaticScan(tabId, tab.url, null, scanOptions);
+    }
+  });
+}
+
+if (typeof chrome !== "undefined" && chrome.tabs?.onRemoved) {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    lastNotifiedTabKey.delete(tabId);
+    if (typeof ScamStorage !== "undefined" && ScamStorage.cleanupTabScan) {
+      void ScamStorage.cleanupTabScan(tabId);
+    }
+  });
+}
+
+if (typeof chrome !== "undefined" && chrome.alarms?.onAlarm) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm?.name === "scamshield-sync-flush") {
+      void flushPendingVisitQueue();
     }
   });
 }
@@ -419,7 +580,10 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
       return true;
     }
     if (message?.type === "AUTO_INSPECT_DOM" && sender?.tab?.id && message?.signals?.url) {
-      runAutomaticScan(sender.tab.id, message.signals.url, message.signals).then((result) => {
+      runAutomaticScan(sender.tab.id, message.signals.url, message.signals, {
+        incognito: Boolean(sender?.tab?.incognito),
+        tabTitle: sender?.tab?.title || message.signals?.title || null
+      }).then((result) => {
         sendResponse({ success: true, result });
       });
       return true;
@@ -454,11 +618,62 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
         return true;
       }
     }
+    if (message?.type === "EXCHANGE_PAIRING_CODE" && message?.pairingCode) {
+      (async () => {
+        try {
+          const data = await ScamApi.pairExtension({
+            pairingCode: message.pairingCode,
+            deviceName: message.deviceName || "Chrome Browser",
+            functionsUrl: message.functionsUrl
+          });
+          if (!data?.device_token) {
+            sendResponse({ success: false, error: data?.error || "Invalid or expired pairing code." });
+            return;
+          }
+          const next = await ScamStorage.setSyncConfig({
+            device_id: data.device_id,
+            device_name: data.device_name || message.deviceName || "Chrome Browser",
+            device_token: data.device_token,
+            paired_email: data.user_email || null,
+            sync_enabled: true,
+            paused: false,
+            last_sync_error: null
+          });
+          void flushPendingVisitQueue();
+          sendResponse({ success: true, config: next });
+        } catch (err) {
+          sendResponse({ success: false, error: err?.message || "Pairing failed" });
+        }
+      })();
+      return true;
+    }
+    if (message?.type === "FLUSH_SYNC_QUEUE") {
+      flushPendingVisitQueue().then((result) => sendResponse({ success: true, result }));
+      return true;
+    }
+    if (message?.type === "SET_SYNC_PREFS" && message?.payload) {
+      ScamStorage.setSyncConfig(message.payload).then((next) => {
+        if (next.sync_enabled && !next.paused && next.device_token) {
+          void flushPendingVisitQueue();
+        }
+        sendResponse({ success: true, config: next });
+      });
+      return true;
+    }
+    if (message?.type === "GET_SYNC_STATUS") {
+      Promise.all([ScamStorage.getSyncConfig(), ScamStorage.getPendingVisitQueue()]).then(([config, queue]) => {
+        sendResponse({ success: true, config, pendingCount: queue.length });
+      });
+      return true;
+    }
   });
 }
 
 if (typeof chrome !== "undefined" && chrome.runtime?.onInstalled) {
   chrome.runtime.onInstalled.addListener(() => {
+    if (chrome.alarms?.create) {
+      chrome.alarms.create("scamshield-sync-flush", { periodInMinutes: 1 });
+    }
     chrome.contextMenus.create({
       id: "scamshield-scan-selection",
       title: "🛡️ ScamShield: Check selected text",
@@ -522,6 +737,9 @@ if (typeof module !== "undefined" && module.exports) {
     normalizeGuardUrl,
     badgeForRisk,
     mergeLayeredResults,
-    runAutomaticScan
+    runAutomaticScan,
+    buildVisitEventPayload,
+    enqueueVisitIfEnabled,
+    flushPendingVisitQueue
   };
 }

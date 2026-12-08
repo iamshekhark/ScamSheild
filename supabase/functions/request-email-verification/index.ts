@@ -203,6 +203,14 @@ serve(async (req) => {
           status: 504,
           message: "Email provider timed out while dispatching the verification code. Please retry."
         },
+        MAIL_REQUEST_TIMEOUT: {
+          status: 504,
+          message: "Email provider timed out while dispatching the verification code. Please retry."
+        },
+        MAIL_INVALID_RECIPIENT: {
+          status: 400,
+          message: "Recipient email address is invalid."
+        },
         MAIL_PROVIDER_UNAVAILABLE: {
           status: 502,
           message: "Email provider is temporarily unavailable. Please try again shortly."
@@ -210,6 +218,10 @@ serve(async (req) => {
         MAIL_RATE_LIMITED: {
           status: 429,
           message: "Email provider rate limit reached. Please wait briefly before retrying."
+        },
+        MAIL_DELIVERY_UNKNOWN: {
+          status: 502,
+          message: "Failed to dispatch verification email. Please try again shortly."
         },
         INTERNAL_ERROR: {
           status: 502,

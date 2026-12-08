@@ -152,7 +152,7 @@ export const ExtensionConnect: React.FC<ExtensionConnectProps> = ({ onNavigateAc
         </div>
         {onNavigateActivity && (
           <button type="button" className="btn btn-secondary" onClick={onNavigateActivity}>
-            View Website Activity ({totalEvents})
+            View Extension Activity ({totalEvents})
           </button>
         )}
       </div>
@@ -239,7 +239,7 @@ export const ExtensionConnect: React.FC<ExtensionConnectProps> = ({ onNavigateAc
           <div>
             <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700 }}>Pair a Chrome Extension</h3>
             <p style={{ margin: "4px 0 0 0", fontSize: "12px", color: "var(--text-muted)" }}>
-              Generate a single-use 10-minute code and paste it into Extension → Account → Website Activity Sync.
+              Generate a single-use 10-minute code and paste it into Extension → Account → Extension Activity Sync.
             </p>
           </div>
           <button type="button" className="btn btn-primary" disabled={busy || loading} onClick={handleGenerateCode}>

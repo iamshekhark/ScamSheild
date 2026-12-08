@@ -68,7 +68,7 @@ export const WebsiteActivity: React.FC<WebsiteActivityProps> = ({ userId, onNavi
       if (fetchErr) throw fetchErr;
       setEvents((data || []) as WebsiteVisitEvent[]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load website activity.");
+      setError(err instanceof Error ? err.message : "Failed to load extension activity.");
     } finally {
       setLoading(false);
     }
@@ -130,9 +130,9 @@ export const WebsiteActivity: React.FC<WebsiteActivityProps> = ({ userId, onNavi
     <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
       <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
         <div>
-          <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>Website Activity & Risk Log</h2>
+          <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>Extension Activity Tracker</h2>
           <p style={{ color: "var(--text-muted)", fontSize: "13px", margin: "4px 0 0 0" }}>
-            Opt-in synced website visits from paired browser extensions ({events.length} total, {elevatedCount} elevated risk).
+            Monitor browser activity, detected risks, and ScamShield protection events ({events.length} total, {elevatedCount} elevated risk).
           </p>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -195,7 +195,7 @@ export const WebsiteActivity: React.FC<WebsiteActivityProps> = ({ userId, onNavi
           style={{ width: "160px", margin: 0 }}
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as "newest" | "highest_risk" | "domain")}
-          aria-label="Sort website activity"
+          aria-label="Sort extension activity"
         >
           <option value="newest">Newest First</option>
           <option value="highest_risk">Highest Risk</option>
@@ -213,11 +213,11 @@ export const WebsiteActivity: React.FC<WebsiteActivityProps> = ({ userId, onNavi
       <div style={{ display: "grid", gridTemplateColumns: selectedEvent ? "1.3fr 1fr" : "1fr", gap: "16px" }}>
         <div className="card" style={{ overflowX: "auto" }}>
           {loading ? (
-            <p style={{ color: "var(--text-muted)", padding: "24px 0", textAlign: "center" }}>Loading synced website activity...</p>
+            <p style={{ color: "var(--text-muted)", padding: "24px 0", textAlign: "center" }}>Loading extension activity...</p>
           ) : filtered.length === 0 ? (
             <div style={{ padding: "32px 16px", textAlign: "center" }}>
               <p style={{ color: "var(--text-muted)", marginBottom: "12px" }}>
-                No synced website visits match your filters. Website history sync is opt-in and disabled by default.
+                No synced extension activity matches your filters. Extension activity sync is opt-in and disabled by default.
               </p>
               {onNavigateConnect && (
                 <button type="button" className="btn btn-primary" onClick={onNavigateConnect}>

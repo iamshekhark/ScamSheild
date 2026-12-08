@@ -1,0 +1,20 @@
+# ScamShield — Phase 1: Dataset Provenance Investigation
+
+**Date:** 2026-12-08  
+**Mode:** Strictly Read-Only Audit  
+
+## 1. Task-Separated Provenance Matrix
+
+| Task | Dataset Path | Source & Collection Method | License / Permitted Usage | Date / Time Range | Labeling Methodology | Sample Type | Independently Verifiable? |
+|---|---|---|---|---|---|---|---|
+| **1. URL Phishing** | `scamshield-extension/scamshield-intelligence/phase9_6/{train,dev_val,calibration,locked_final_test,provider_heldout_eval}.csv` | Tranco Top 1M (`tranco-list.eu`), OpenPhish (`openphish.com`), Mitchell Krogza Phishing.Database, curated brand/gov lists | Tranco: Open Research Data; OpenPhish: CC-BY-NC 4.0 (non-commercial); Phishing.Database: MIT | Snapshots `2026-10-31` to `2026-12-04` | Multi-source cross-check + `contamination_register.csv` (`1,960` excluded) | Public feeds + verified official domains (`CONFIRMED_LEGITIMATE`, `LIKELY_LEGITIMATE`, `CONFIRMED_MALICIOUS`) | **Yes** (public registries + SHA-256 `inventory_sha256.json`) |
+| **1. URL Phishing** | `scamshield-extension/ml/datasets/splits_v2/url_*.json` | Same upstream feeds as above (PSL-grouped) | MIT / CC-BY-NC 4.0 / Open Research | `2026-10-31` | Feed-derived (`malicious` / `legitimate`) | Public feeds | **Yes** |
+| **1. URL Phishing** | `Scam Sheild/backend/ml/datasets/prepared_urls.jsonl` | Generated programmatically by `prepare_url_dataset.py` (`_build_url_samples()`) | Repo MIT License | Unknown / synthetic | Deterministic script target (`1`=phish, `0`=benign) across 13 cohorts | **100% Synthetic** | **No** (synthetic templates only) |
+| **2. Email Phishing** | `scamshield-extension/ml/datasets/splits_v2/email_*.json` | HuggingFace `zefang-liu/phishing-email-dataset` (SpamAssassin, Nazario, Enron) + curated threats | Open Cybersecurity Research | `2026-10-31` | Source-mapped (`legitimate`, `phishing`, `spam`), template-hash grouped | Public email corpora | **Yes** |
+| **3. SMS / Message** | `scamshield-extension/ml/datasets/splits_v4/message_*.json` | UCI SMS Spam Collection + CERT-In / I4C curated threats | UCI: CC BY 4.0; CERT-In patterns: Project Open Source | `2026-10-31` | Source-mapped (`legitimate`, `spam`, `phishing`) | Public UCI SMS + curated Indian cyber lures | **Yes** |
+| **3. SMS / Message** | `Scam Sheild/backend/ml/datasets/prepared_samples.jsonl` | UCI SMS Spam Collection + ScamShield Multimodal Cyber-Safety Benchmark (`prepare_text_dataset.py`) | UCI: CC BY 4.0; enrichment: **UNKNOWN** (internal repo script) | Unknown | Binary (`ham` / `scam`) | Public UCI SMS (~4,767 overlapping) + ~483 enrichment samples | **Partial** (UCI verifiable; enrichment internal) |
+| **4. Website HTML/DOM** | `scamshield-extension/ml/datasets/splits_v5_1/website_*.json` | URL + title + body + 24 structured DOM/URL features (`features_v5_1.py`) | Internal research splits (`website_v5_1_manifest.json`) | `2026-11` | `legitimate` / `phishing` / `scam` | External feeds + structured DOM fixtures | **Partial** (internal manifest) |
+| **5. OCR / Image** | `scamshield-extension/ml/datasets/splits_v4/ocr_*.json` | Curated OCR text snippets | Internal project corpus | `2026-11` | `scam` / `legitimate` | Synthetic / curated (`n=113`) | **No** (small internal set) |
+| **6. Brand Impersonation** | `scamshield-extension/scamshield-intelligence/malicious/brand_impersonation.csv` & `legitimate/official_login_and_oauth.csv` | Curated brand lookalike & official OAuth domain registries | Project Open Source | `2026-11` | Manually curated | Curated domain pairs | **Yes** |
+| **7. Payment Fraud** | `scamshield-extension/ml/datasets/processed/payment_dataset.json` | NPCI UPI corporate handles + curated reverse-collect/lottery lures | Project Open Source | `2026-10-31` | Manually curated (`n=44`) | Curated VPA & payment text (`n=44`) | **Partial** (small curated set) |
+| **Benchmark (Mixed)** | `Scam Sheild/backend/evaluation/labeled_samples{,_v3}.jsonl` | Synthetic/curated test fixtures (`source`: `synthetic-*`) | Repo MIT | Unknown | Manual (`scam` / `legit`) | **Synthetic / Curated** (`n=52`, `n=60`) | **No** |

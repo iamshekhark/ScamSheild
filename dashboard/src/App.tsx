@@ -477,7 +477,7 @@ export const App: React.FC = () => {
   const getTabLabel = (tab: Tab) => {
     switch (tab) {
       case "overview": return "Security Overview";
-      case "website-activity": return "Website Activity";
+      case "website-activity": return "Extension Activity Tracker";
       case "extension-connect": return "Extension & Privacy";
       case "website-inspector": return "Website Safety Inspector";
       case "shadow-evaluation": return "Shadow Model Evaluation";
@@ -528,7 +528,7 @@ export const App: React.FC = () => {
             onClick={() => { setActiveTab("website-activity"); setSidebarOpen(false); }}
           >
             <span className="soc-nav-icon">🧭</span>
-            <span>Website Activity</span>
+            <span>Extension Activity Tracker</span>
           </button>
           <button
             type="button"

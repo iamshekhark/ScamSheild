@@ -41,12 +41,35 @@ const ScamStorage = {
       engine_mode: "offline", // 'offline' or 'server'
       dashboard_url: "http://localhost:5173",
       auto_protect: true,
+      theme: "system", // 'light' | 'dark' | 'system'
       ...(preferences || {})
     };
   },
 
   async setPreferences(preferences) {
     await this.set({ preferences });
+    if (preferences && (preferences.theme === "light" || preferences.theme === "dark" || preferences.theme === "system")) {
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem("scamshield_theme", preferences.theme);
+        }
+      } catch {
+        // ignore storage errors in non-DOM contexts
+      }
+    }
+  },
+
+  async getTheme() {
+    const prefs = await this.getPreferences();
+    const t = prefs.theme;
+    return t === "light" || t === "dark" || t === "system" ? t : "system";
+  },
+
+  async setTheme(theme) {
+    const normalized = theme === "light" || theme === "dark" || theme === "system" ? theme : "system";
+    const current = await this.getPreferences();
+    await this.setPreferences({ ...current, theme: normalized });
+    return normalized;
   },
 
   async getTabScan(tabId) {

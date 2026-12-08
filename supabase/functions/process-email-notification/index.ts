@@ -96,12 +96,39 @@ serve(async (req) => {
       deduplicationKey: dedupKey
     });
 
+    const eventRecorded = result.deliveryStatus !== "suppressed";
+    const dispatchAttempted = result.attempts > 0;
+    const providerAccepted = result.providerAccepted === true;
+    const deliveryConfirmed = result.deliveryConfirmed === true;
+    const failedBeforeDispatch = !result.success && result.deliveryStatus === "failed" && result.attempts === 0;
+
+    let responseStatus = 200;
+    if (!result.success) {
+      const code = result.errorCode || "MAIL_DELIVERY_UNKNOWN";
+      if (code === "MAIL_CONFIGURATION_MISSING") responseStatus = 503;
+      else if (code === "MAIL_INVALID_RECIPIENT") responseStatus = 400;
+      else if (code === "MAIL_REQUEST_TIMEOUT" || code === "MAIL_PROVIDER_TIMEOUT") responseStatus = 504;
+      else if (code === "MAIL_RATE_LIMITED") responseStatus = 429;
+      else responseStatus = 502;
+    }
+
     return new Response(JSON.stringify({
       success: result.success,
       deliveryStatus: result.deliveryStatus,
-      messageId: result.messageId
+      messageId: result.messageId || null,
+      attempts: result.attempts,
+      attemptCount: result.attemptCount,
+      eventRecorded,
+      dispatchAttempted,
+      providerAccepted,
+      deliveryConfirmed,
+      failedBeforeDispatch,
+      providerHttpStatus: result.providerHttpStatus ?? null,
+      providerErrorCode: result.providerErrorCode ?? null,
+      errorCode: result.success ? null : (result.errorCode || "MAIL_DELIVERY_UNKNOWN"),
+      error: result.success ? null : (result.error || "Notification delivery failed.")
     }), {
-      status: 200,
+      status: responseStatus,
       headers: { ...corsHeaders, "Content-Type": "application/json" }
     });
   } catch (err) {

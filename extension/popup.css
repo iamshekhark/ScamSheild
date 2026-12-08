@@ -3,7 +3,9 @@
    Theme: Deep Navy with Emerald & Cyan Accents (Consistent with Dashboard)
    ========================================================================== */
 
-:root {
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
   /* Surface backgrounds */
   --bg-space: #060913;
   --bg-header: #0b1120;
@@ -1083,42 +1085,92 @@ button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
   border-top: 1px dashed var(--border-light);
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --bg-space: #f3f6fb;
-    --bg-header: #ffffff;
-    --bg-card: #ffffff;
-    --bg-card-hover: #f1f5f9;
-    --bg-surface: #e8eef6;
-    --bg-input: #ffffff;
-    --border: #d7e0ec;
-    --border-light: rgba(15, 23, 42, .10);
-    --border-focus: #0891b2;
-    --text-pure: #0f172a;
-    --text-main: #172033;
-    --text-sub: #334155;
-    --text-muted: #526277;
-    --text-dim: #526277;
-    --accent-cyan: #087f9c;
-    --accent-cyan-glow: rgba(8, 127, 156, .12);
-    --accent-emerald: #047857;
-    --accent-emerald-glow: rgba(4, 120, 87, .12);
-    --safe-bg: #e6f7ef; --safe-text: #047857; --safe-border: #a7e4c6;
-    --low-bg: #e7f5fb; --low-text: #075985; --low-border: #a5dff1;
-    --medium-bg: #fff7df; --medium-text: #92400e; --medium-border: #f5d78a;
-    --high-bg: #fff0e6; --high-text: #9a3412; --high-border: #fdc49a;
-    --critical-bg: #fff0f0; --critical-text: #b91c1c; --critical-border: #f6b5b5;
-    --shadow-card: 0 4px 16px -2px rgba(15, 23, 42, .08);
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-space: #f3f6fb;
+  --bg-header: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f1f5f9;
+  --bg-surface: #e8eef6;
+  --bg-input: #ffffff;
+  --border: #d7e0ec;
+  --border-light: rgba(15, 23, 42, 0.10);
+  --border-focus: #0891b2;
+  --text-pure: #0f172a;
+  --text-main: #172033;
+  --text-sub: #334155;
+  --text-muted: #526277;
+  --text-dim: #526277;
+  --accent-cyan: #087f9c;
+  --accent-cyan-glow: rgba(8, 127, 156, 0.12);
+  --accent-emerald: #047857;
+  --accent-emerald-glow: rgba(4, 120, 87, 0.12);
+  --safe-bg: #e6f7ef; --safe-text: #047857; --safe-border: #a7e4c6;
+  --low-bg: #e7f5fb; --low-text: #075985; --low-border: #a5dff1;
+  --medium-bg: #fff7df; --medium-text: #92400e; --medium-border: #f5d78a;
+  --high-bg: #fff0e6; --high-text: #9a3412; --high-border: #fdc49a;
+  --critical-bg: #fff0f0; --critical-text: #b91c1c; --critical-border: #f6b5b5;
+  --shadow-card: 0 4px 16px -2px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme="light"] .card-hero { background: radial-gradient(ellipse at top right, rgba(8,127,156,.08), transparent 56%), linear-gradient(180deg,#fff 0%,#f6f9fc 100%); }
+:root[data-theme="light"] .engine-badge { background: #e6f5fa; color: #075985; border-color: #b7e4ef; }
+:root[data-theme="light"] .tab-btn.active { background: #e3f2f7; color: #075985; border-color: #b7e4ef; box-shadow: none; }
+:root[data-theme="light"] .btn-primary { color: #fff; }
+:root[data-theme="light"] .field { color: #172033; background: #fff; border-color: #cbd5e1; }
+:root[data-theme="light"] .sample-toggle { color: #334155; }
+:root[data-theme="light"] .chip-safe { color: #047857; }
+:root[data-theme="light"] .chip-danger { color: #b91c1c; }
+
+/* Theme Selector Segmented Control */
+.theme-selector-block {
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border-light);
+}
+.theme-selector {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+.theme-option-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-sub);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.theme-option-btn:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-main);
+}
+.theme-option-btn.active {
+  background: var(--low-bg);
+  color: var(--low-text);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 1px var(--border-focus);
+}
+.theme-option-btn:focus-visible,
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
-  .card-hero { background: radial-gradient(ellipse at top right, rgba(8,127,156,.08), transparent 56%), linear-gradient(180deg,#fff 0%,#f6f9fc 100%); }
-  .engine-badge { background: #e6f5fa; color: #075985; border-color: #b7e4ef; }
-  .tab-btn.active { background: #e3f2f7; color: #075985; border-color: #b7e4ef; box-shadow: none; }
-  .btn-primary { color: #fff; }
-  .field { color: #172033; background: #fff; border-color: #cbd5e1; }
-  .sample-toggle { color: #334155; }
-  .chip-safe { color: #047857; }
-  .chip-danger { color: #b91c1c; }
 }
 
 /* OCR & Image Upload Styles */
@@ -1127,7 +1179,7 @@ button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
   border-radius: var(--radius-sm);
   padding: 18px 12px 14px;
   text-align: center;
-  background: rgba(14, 20, 32, 0.4);
+  background: var(--bg-surface);
   cursor: pointer;
   transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
   position: relative;
@@ -1310,7 +1362,7 @@ button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
   font-size: 11px;
   font-weight: 500;
   border: 1px solid var(--border-light);
-  background: rgba(15, 23, 42, 0.75);
+  background: var(--bg-surface);
   color: var(--text-sub);
 }
 .scan-state-banner.state-scanning {
@@ -1330,9 +1382,9 @@ button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
   color: var(--medium-text);
 }
 .btn-retry {
-  background: rgba(239, 68, 68, 0.2);
-  color: #fecaca;
-  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: var(--critical-bg);
+  color: var(--critical-text);
+  border: 1px solid var(--critical-border);
   border-radius: 6px;
   padding: 2px 8px;
   font-size: 11px;

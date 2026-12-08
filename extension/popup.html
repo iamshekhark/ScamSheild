@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ScamShield — Cyber Threat Defender</title>
   <link rel="stylesheet" href="popup.css">
+  <script src="theme_init.js"></script>
 </head>
 <body>
   <div class="container">
@@ -332,7 +333,7 @@
       <!-- Opt-in Website Sync & Device Pairing -->
       <div id="sync-pairing-card" class="card mt-2">
         <div class="flex-between mb-2">
-          <span class="section-label">WEBSITE ACTIVITY SYNC (OPT-IN)</span>
+          <span class="section-label">EXTENSION ACTIVITY SYNC (OPT-IN)</span>
           <span id="sync-status-pill" class="ml-status-badge badge-muted">Not Paired</span>
         </div>
         <p id="sync-status-detail" class="text-xs text-muted mb-2">
@@ -363,6 +364,30 @@
     <!-- ==================== TAB 4: SETTINGS ==================== -->
     <div id="tab-settings" class="tab-pane" role="tabpanel">
       <div class="card space-y-3">
+        <div class="theme-selector-block">
+          <span class="section-label">APPEARANCE THEME</span>
+          <div class="theme-selector" role="group" aria-label="Theme preference">
+            <button type="button" class="theme-option-btn" data-theme-value="light" aria-pressed="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+              </svg>
+              <span>Light</span>
+            </button>
+            <button type="button" class="theme-option-btn" data-theme-value="dark" aria-pressed="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+              </svg>
+              <span>Dark</span>
+            </button>
+            <button type="button" class="theme-option-btn active" data-theme-value="system" aria-pressed="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>
+              </svg>
+              <span>System</span>
+            </button>
+          </div>
+        </div>
+
         <div class="setting-check">
           <input type="checkbox" id="setting-auto-protect" checked />
           <label for="setting-auto-protect" class="text-xs">Automatic real-time website protection (background scan on navigation)</label>

@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../lib/supabase";
 import type { NotificationPreferences, NotificationDeliveryLog } from "../lib/supabase";
+import {
+  describeDeliveryErrorCode,
+  formatDeliveryTimestamp,
+  summarizeDeliveryFailures
+} from "../lib/notificationDelivery";
 
 interface NotificationSettingsProps {
   userId: string;
@@ -107,9 +112,33 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ user
         }
       });
 
-      if (res.error) throw res.error;
       await loadSettings();
-      setSaveMessage(`Test alert recorded for ${prefs.recipient_email || "your account"}. Check delivery status below.`);
+
+      const body = (res.data || {}) as {
+        success?: boolean;
+        deliveryStatus?: string;
+        errorCode?: string | null;
+        error?: string | null;
+        failedBeforeDispatch?: boolean;
+      };
+
+      if (res.error) {
+        const desc = body.errorCode ? describeDeliveryErrorCode(body.errorCode) : null;
+        setActionError(
+          desc
+            ? `Test alert not delivered (${desc.code}): ${desc.explanation}`
+            : `Test alert failed: ${res.error.message || "Notification dispatch failed."}`
+        );
+        return;
+      }
+
+      if (body.success === false || body.deliveryStatus === "failed") {
+        const desc = describeDeliveryErrorCode(body.errorCode || body.error);
+        setActionError(`Test alert not delivered (${desc.code}): ${desc.explanation}`);
+        return;
+      }
+
+      setSaveMessage(`Test alert accepted for ${prefs.recipient_email || "your account"}. Check delivery status below.`);
     } catch (err: unknown) {
       setActionError("Test alert failed: " + (err instanceof Error ? err.message : String(err)));
     } finally {
@@ -134,7 +163,9 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ user
 
   const logTypes = Array.from(new Set(logs.map((l) => l.notification_type).filter(Boolean)));
   const deliveredCount = logs.filter((l) => l.delivery_status === "delivered").length;
-  const failedCount = logs.filter((l) => l.delivery_status !== "delivered").length;
+  const acceptedCount = logs.filter((l) => l.delivery_status === "pending").length;
+  const failedCount = logs.filter((l) => l.delivery_status === "failed").length;
+  const failureSummary = summarizeDeliveryFailures(logs);
   const filteredLogs = logs.filter((log) => {
     const q = logSearch.trim().toLowerCase();
     const matchesSearch =
@@ -144,7 +175,11 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ user
       log.delivery_status.toLowerCase().includes(q);
     const matchesStatus =
       statusFilter === "all" ||
-      (statusFilter === "delivered" ? log.delivery_status === "delivered" : log.delivery_status !== "delivered");
+      (statusFilter === "delivered"
+        ? log.delivery_status === "delivered"
+        : statusFilter === "pending"
+        ? log.delivery_status === "pending"
+        : log.delivery_status === "failed");
     const matchesType = typeFilter === "all" || log.notification_type === typeFilter;
     return matchesSearch && matchesStatus && matchesType;
   });
@@ -267,7 +302,7 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ user
           <div>
             <h3 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>Notification Delivery Log ({logs.length})</h3>
             <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
-              {deliveredCount} delivered · {failedCount} failed
+              {deliveredCount} delivered{acceptedCount > 0 ? ` · ${acceptedCount} accepted` : ""} · {failedCount} failed
             </span>
           </div>
           <button type="button" className="btn btn-ghost" onClick={loadSettings} disabled={loading}>
@@ -277,7 +312,7 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ user
 
         {failedCount > 0 && (
           <div style={{ marginBottom: 14, padding: "10px 14px", borderRadius: 8, background: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.28)", fontSize: 12.5, color: "#fde68a", lineHeight: 1.45 }}>
-            <strong>Why deliveries show FAILED:</strong> Email events are logged in Supabase, but outbound SMTP/provider delivery (such as Resend API domain verification or mail transport credentials) did not complete for those attempts. Click any row below to inspect its full deduplication key and recorded metadata.
+            <strong>{failureSummary.headline}</strong> {failureSummary.detail}
           </div>
         )}
 
@@ -299,6 +334,7 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ user
             >
               <option value="all">All Statuses ({logs.length})</option>
               <option value="delivered">Delivered ({deliveredCount})</option>
+              <option value="pending">Provider Accepted ({acceptedCount})</option>
               <option value="failed">Failed ({failedCount})</option>
             </select>
             <select
@@ -343,12 +379,23 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ user
                   <th>Deduplication Key</th>
                   <th>Delivery Status</th>
                   <th>Attempts</th>
+                  <th>Failure Reason</th>
                   <th>Dispatched At</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredLogs.map((log) => {
                   const isExpanded = expandedLogId === log.id;
+                  const errDesc = log.delivery_status === "failed" ? describeDeliveryErrorCode(log.last_error_code) : null;
+                  const ts = formatDeliveryTimestamp(log);
+                  const statusBadgeClass =
+                    log.delivery_status === "delivered"
+                      ? "badge-safe"
+                      : log.delivery_status === "pending"
+                      ? "badge-warning"
+                      : "badge-critical";
+                  const statusLabel =
+                    log.delivery_status === "pending" ? "PROVIDER ACCEPTED" : log.delivery_status.toUpperCase();
                   return (
                     <React.Fragment key={log.id}>
                       <tr
@@ -357,25 +404,38 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ user
                         title="Click to inspect delivery details"
                       >
                         <td style={{ fontWeight: 700 }}>{log.notification_type}</td>
-                        <td style={{ fontFamily: "monospace", fontSize: 11.5, color: "#64748B", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <td style={{ fontFamily: "monospace", fontSize: 11.5, color: "#64748B", maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {log.deduplication_key}
                         </td>
                         <td>
-                          <span className={`badge ${log.delivery_status === "delivered" ? "badge-safe" : "badge-critical"}`}>
-                            {log.delivery_status.toUpperCase()}
+                          <span className={`badge ${statusBadgeClass}`}>
+                            {statusLabel}
                           </span>
                         </td>
                         <td>{log.attempt_count}</td>
+                        <td style={{ fontSize: 12, color: errDesc ? "#fca5a5" : "#64748B" }}>
+                          {errDesc ? errDesc.code : "—"}
+                        </td>
                         <td style={{ fontSize: 12, color: "#64748B" }}>
-                          {log.sent_at ? new Date(log.sent_at).toLocaleString() : new Date(log.created_at).toLocaleString()}
+                          {ts.formatted}
                         </td>
                       </tr>
                       {isExpanded && (
                         <tr>
-                          <td colSpan={5} style={{ background: "rgba(15, 23, 42, 0.45)", padding: "10px 14px", fontSize: 12 }}>
+                          <td colSpan={6} style={{ background: "rgba(15, 23, 42, 0.45)", padding: "10px 14px", fontSize: 12 }}>
                             <div><strong>Log ID:</strong> {log.id}</div>
                             <div style={{ wordBreak: "break-all", marginTop: 4 }}><strong>Full Deduplication Key:</strong> {log.deduplication_key}</div>
-                            <div style={{ marginTop: 4 }}><strong>Status:</strong> {log.delivery_status} · <strong>Attempts:</strong> {log.attempt_count}</div>
+                            <div style={{ marginTop: 4 }}>
+                              <strong>Status:</strong> {log.delivery_status} · <strong>Attempts:</strong> {log.attempt_count} · <strong>{ts.label}:</strong> {ts.formatted}
+                            </div>
+                            {log.provider_message_id && (
+                              <div style={{ marginTop: 4 }}><strong>Provider Message ID:</strong> <code>{log.provider_message_id}</code></div>
+                            )}
+                            {errDesc && (
+                              <div style={{ marginTop: 6, color: "#fca5a5" }}>
+                                <strong>Failure Reason ({errDesc.code}):</strong> {errDesc.explanation}
+                              </div>
+                            )}
                           </td>
                         </tr>
                       )}

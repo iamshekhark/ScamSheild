@@ -121,6 +121,63 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 1. Initial State Loading
   const prefs = await ScamStorage.getPreferences();
   const activeEngineMode = prefs.engine_mode || "offline";
+  let activeThemePref = prefs.theme === "light" || prefs.theme === "dark" || prefs.theme === "system" ? prefs.theme : "system";
+  const themeButtons = Array.from(document.querySelectorAll(".theme-option-btn"));
+  const systemLightQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+
+  function resolveTheme(pref) {
+    if (pref === "light" || pref === "dark") return pref;
+    return systemLightQuery && systemLightQuery.matches ? "light" : "dark";
+  }
+
+  function applyThemePreference(pref) {
+    const normalized = pref === "light" || pref === "dark" || pref === "system" ? pref : "system";
+    activeThemePref = normalized;
+    const resolved = resolveTheme(normalized);
+    document.documentElement.setAttribute("data-theme", resolved);
+    document.documentElement.dataset.themePreference = normalized;
+    document.documentElement.style.colorScheme = resolved;
+    try {
+      localStorage.setItem("scamshield_theme", normalized);
+    } catch {
+      // ignore
+    }
+    themeButtons.forEach((btn) => {
+      const isSelected = btn.getAttribute("data-theme-value") === normalized;
+      btn.classList.toggle("active", isSelected);
+      btn.setAttribute("aria-pressed", String(isSelected));
+    });
+  }
+
+  applyThemePreference(activeThemePref);
+
+  themeButtons.forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const chosen = btn.getAttribute("data-theme-value") || "system";
+      applyThemePreference(chosen);
+      await ScamStorage.setTheme(chosen);
+    });
+  });
+
+  if (systemLightQuery) {
+    const onSystemChange = () => {
+      if (activeThemePref === "system") applyThemePreference("system");
+    };
+    if (typeof systemLightQuery.addEventListener === "function") {
+      systemLightQuery.addEventListener("change", onSystemChange);
+    } else if (typeof systemLightQuery.addListener === "function") {
+      systemLightQuery.addListener(onSystemChange);
+    }
+  }
+
+  if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName === "local" && changes.preferences?.newValue?.theme) {
+        applyThemePreference(changes.preferences.newValue.theme);
+      }
+    });
+  }
+
   settingAllowAi.checked = prefs.allow_ai !== false;
   settingSaveHistory.checked = prefs.save_history !== false;
   const isAutoProtectOn = prefs.auto_protect !== false;
@@ -1309,7 +1366,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       allow_ai: allowAi,
       save_history: saveHist,
       experimental_ml: experimentalMl,
-      dashboard_url: activeDashUrl
+      dashboard_url: activeDashUrl,
+      theme: activeThemePref
     });
 
     updateEngineBadge(activeEngineMode);
@@ -1320,14 +1378,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   function updateEngineBadge(mode) {
     if (mode === "server") {
       engineBadge.textContent = "🌐 Cloud Hybrid";
-      engineBadge.style.color = "#34d399";
-      engineBadge.style.background = "rgba(16, 185, 129, 0.15)";
-      engineBadge.style.borderColor = "rgba(16, 185, 129, 0.35)";
+      engineBadge.style.color = "var(--safe-text)";
+      engineBadge.style.background = "var(--safe-bg)";
+      engineBadge.style.borderColor = "var(--safe-border)";
     } else {
       engineBadge.textContent = "⚡ Local Engine";
-      engineBadge.style.color = "#38bdf8";
-      engineBadge.style.background = "rgba(6, 182, 212, 0.12)";
-      engineBadge.style.borderColor = "rgba(6, 182, 212, 0.3)";
+      engineBadge.style.color = "var(--low-text)";
+      engineBadge.style.background = "var(--low-bg)";
+      engineBadge.style.borderColor = "var(--low-border)";
     }
   }
 
